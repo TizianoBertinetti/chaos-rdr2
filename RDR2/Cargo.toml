@@ -1,0 +1,16 @@
+[package]
+name = "chaos_rdr2"
+description = "Chaos Mod de Red Dead Redemption 2: el chat vota efectos (standalone)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ChaosRDR2"
+path = "src/main.rs"
+
+[dependencies]
+chaos_core = { path = "../core" }
+
+[build-dependencies]
+embed-resource = "3"
