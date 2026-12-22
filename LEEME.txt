@@ -1,0 +1,43 @@
+﻿CHAOS RDR2
+El chat de Kick, Twitch, YouTube y TikTok vota efectos en Red Dead Redemption 2.
+
+IMPORTANTE: SOLO MODO HISTORIA
+No lo uses en Red Dead Online. Antes de entrar al multijugador, sacá dinput8.dll de la carpeta del
+juego. Usá una partida aparte: hay efectos que sacan armas, plata u honor.
+
+QUÉ HACE FALTA
+- Windows 10 u 11 de 64 bits.
+- Red Dead Redemption 2 para PC.
+- Script Hook RDR2, que NO viene acá: http://www.dev-c.com/rdr2/scripthookrdr2/
+
+INSTALAR
+1. Extraé el zip entero en una carpeta tuya (no lo abras desde adentro del zip).
+2. Bajá Script Hook RDR2 del sitio oficial y copiá ScriptHookRDR2.dll y dinput8.dll a la carpeta
+   del juego (donde está RDR2.exe).
+3. Abrí ChaosRDR2.exe. Si Windows muestra "Windows protegió su PC" (la app todavía no está
+   firmada), tocá "Más información" y "Ejecutar de todas formas". Hacelo solo si bajaste el zip de
+   la página oficial de releases.
+4. Pestaña Juego: elegí la carpeta del juego y tocá "Copiar el mod a la carpeta del juego".
+   A mano: copiá ChaosMod.asi y la carpeta ChaosMod a la carpeta del juego.
+
+USAR
+1. Pestaña Chat: escribí tus canales y tocá "Guardar y conectar".
+2. Tocá "Iniciar Chaos" y abrí el juego. El chat vota escribiendo 1, 2 o 3.
+
+DESINSTALAR
+Cerrá el juego y la app. Todo lo de abajo es en la carpeta del juego.
+1. Los archivos que terminan en .original son lo que tenías antes de copiar el mod. Uno de ellos,
+   el de la configuración, está ADENTRO de la carpeta ChaosMod (ChaosMod\config.json.original): si lo
+   querés conservar, copialo afuera antes de borrar nada. Con números (.original-2, -3...) son
+   copias posteriores; el que no tiene número es el más viejo.
+2. Borrá ChaosMod.asi y la carpeta ChaosMod.
+3. Para volver al mod que tenías antes: renombrá ChaosMod.asi.original a ChaosMod.asi, creá la
+   carpeta ChaosMod, poné ahí config.json.original y renombralo a config.json.
+4. Si no usás otros mods, borrá también dinput8.dll y ScriptHookRDR2.dll.
+Los ajustes y el registro de la app están en %APPDATA%\Chaos RDR2: borrá esa carpeta si no los querés.
+
+AYUDA
+https://github.com/TizianoBertinetti/chaos-rdr2/issues
+
+LICENCIAS
+La app es MIT. ChaosMod.asi es GPL-3.0: el enlace al código exacto está en licencias\ORIGEN.txt.

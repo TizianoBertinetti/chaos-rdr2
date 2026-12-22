@@ -1,5 +1,7 @@
 /target/
+/dist/
 *.exe
 *.pdb
+*.pfx
 .env*
 settings.json
