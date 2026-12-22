@@ -5,3 +5,4 @@
 *.pfx
 .env*
 settings.json
+/docs/TECNICA.md
