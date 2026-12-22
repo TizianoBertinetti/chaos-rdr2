@@ -9,6 +9,7 @@ pub mod engine;
 pub mod events;
 pub mod kick;
 pub mod kick_events;
+pub mod logfile;
 pub mod mods;
 pub mod runtime;
 pub mod settings;
@@ -17,6 +18,7 @@ pub mod tiktok;
 pub mod tiktok_proto;
 pub mod twitch;
 pub mod ui;
+pub mod update;
 pub mod youtube;
 
 pub use ui::{run, GameSpec};

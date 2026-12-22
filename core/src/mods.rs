@@ -1,5 +1,6 @@
 //! Los archivos de cada mod: el `.toml` de TrilogyChaosMod (GTA SA) y la carpeta de RDR2.
-//! Copiado de StreamerHub (`crates/hub/src/chaos.rs`), sin el instalador del mod de RDR2.
+//! Copiado de StreamerHub (`crates/hub/src/chaos.rs`). El instalador de RDR2 copia el mod que viene
+//! en el zip, al lado del `.exe`.
 
 use regex::Regex;
 use serde_json::Value;
@@ -56,6 +57,8 @@ pub struct Rdr2Check {
     pub scripthook: bool,
     pub asi_loader: bool,
     pub mod_installed: bool,
+    /// El `ChaosMod.asi` instalado no es el mismo que viene con la app.
+    pub mod_differs: bool,
     pub config: Value,
 }
 
@@ -70,10 +73,17 @@ impl Rdr2Check {
         }
         if !self.mod_installed {
             found.push("el mod (ChaosMod.asi) no está instalado".to_string());
+        } else if self.mod_differs {
+            found.push("el ChaosMod.asi instalado no es el que trae esta versión de la app".to_string());
+        }
+        if self.mod_installed && !self.config.is_object() {
+            found.push("falta ChaosMod/config.json o está roto".to_string());
         }
         if self.config.is_object() {
             if self.config["app"] == false {
                 found.push("el config.json del mod tiene \"app\": false (no abre la conexión)".to_string());
+            } else if self.config["app"] != true {
+                found.push("el config.json es de otra edición del mod (no tiene \"app\": true)".to_string());
             }
             let port = self.config["port"].as_i64().unwrap_or(9149);
             if port != app_port {
@@ -88,7 +98,63 @@ fn rdr2_config(dir: &Path) -> PathBuf {
     dir.join("ChaosMod").join("config.json")
 }
 
-pub fn check_rdr2(dir: &str) -> Rdr2Check {
+const RDR2_ASI: &str = "ChaosMod.asi";
+const RDR2_DEFAULT_PORT: i64 = 9149;
+
+/// La carpeta de la app si trae el mod al lado (como en el zip de la release).
+pub fn bundled_rdr2_mod() -> Option<PathBuf> {
+    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    has_rdr2_mod(&dir).then_some(dir)
+}
+
+fn has_rdr2_mod(dir: &Path) -> bool {
+    dir.join(RDR2_ASI).is_file() && rdr2_config(dir).is_file()
+}
+
+/// El primer nombre libre para guardar lo que se va a pisar: nunca se pierde un respaldo anterior.
+fn backup_path(path: &Path) -> PathBuf {
+    let name = |n: u32| PathBuf::from(if n == 1 { format!("{}.original", path.display()) } else { format!("{}.original-{n}", path.display()) });
+    (1..).map(name).find(|p| !p.exists()).expect("siempre hay un nombre libre")
+}
+
+/// Copia el mod a la carpeta del juego. Lo distinto que hubiera queda guardado con «.original».
+/// Devuelve los respaldos que se hicieron.
+pub fn install_rdr2(dir: &str, port: i64, bundle: &Path) -> Result<Vec<PathBuf>, String> {
+    if !has_rdr2_mod(bundle) {
+        return Err("No están ChaosMod.asi y ChaosMod/config.json al lado de la app.".to_string());
+    }
+    let game = Path::new(dir);
+    if dir.is_empty() || !game.join("RDR2.exe").is_file() {
+        return Err("En esa carpeta no está RDR2.exe.".to_string());
+    }
+    let read = |path: PathBuf| std::fs::read(&path).map_err(|e| format!("No se pudo leer {}: {e}", path.display()));
+    let asi = read(bundle.join(RDR2_ASI))?;
+    let mut config = read(rdr2_config(bundle))?;
+    if port != RDR2_DEFAULT_PORT {
+        let mut data = serde_json::from_slice::<Value>(&config).ok().filter(Value::is_object).ok_or("El config.json que viene con la app está roto.")?;
+        data["port"] = port.into();
+        config = serde_json::to_vec_pretty(&data).map_err(|e| e.to_string())?;
+    }
+    let files = [(game.join(RDR2_ASI), asi), (rdr2_config(game), config)];
+    let failed = |e: std::io::Error| format!("No se pudo copiar: {e}. Cerrá el juego y probá de nuevo.");
+    std::fs::create_dir_all(game.join("ChaosMod")).map_err(failed)?;
+    // Primero todos los respaldos: si alguno falla, no se pisa nada
+    let mut backups = Vec::new();
+    for (path, content) in &files {
+        if path.is_file() && std::fs::read(path).map_err(failed)? != *content {
+            let backup = backup_path(path);
+            std::fs::copy(path, &backup).map_err(failed)?;
+            backups.push(backup);
+        }
+    }
+    for (path, content) in &files {
+        std::fs::write(path, content).map_err(failed)?;
+    }
+    Ok(backups)
+}
+
+/// `bundle`: la carpeta con el mod que trae la app, para comparar.
+pub fn check_rdr2(dir: &str, bundle: Option<&Path>) -> Rdr2Check {
     let dir = Path::new(dir);
     if dir.as_os_str().is_empty() || !dir.is_dir() {
         return Rdr2Check::default();
@@ -97,7 +163,8 @@ pub fn check_rdr2(dir: &str) -> Rdr2Check {
         game_found: dir.join("RDR2.exe").is_file(),
         scripthook: dir.join("ScriptHookRDR2.dll").is_file(),
         asi_loader: dir.join("dinput8.dll").is_file(),
-        mod_installed: dir.join("ChaosMod.asi").is_file(),
+        mod_installed: dir.join(RDR2_ASI).is_file(),
+        mod_differs: bundle.is_some_and(|b| matches!((std::fs::read(dir.join(RDR2_ASI)), std::fs::read(b.join(RDR2_ASI))), (Ok(x), Ok(y)) if x != y)),
         config: std::fs::read_to_string(rdr2_config(dir)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null),
     }
 }
@@ -130,8 +197,65 @@ mod tests {
 
     #[test]
     fn revisa_la_instalacion_de_rdr2() {
-        let check = Rdr2Check { game_found: true, scripthook: true, asi_loader: true, mod_installed: true, config: json!({ "port": 1000 }) };
+        let check = Rdr2Check { game_found: true, scripthook: true, asi_loader: true, mod_installed: true, mod_differs: false, config: json!({ "app": true, "port": 1000 }) };
         assert_eq!(check.problems(9149), vec!["el mod usa el puerto 1000 y la app el 9149".to_string()]);
         assert_eq!(Rdr2Check::default().problems(9149).len(), 1);
+    }
+
+    #[test]
+    fn no_da_por_bueno_el_mod_original() {
+        let ok = Rdr2Check { game_found: true, scripthook: true, asi_loader: true, mod_installed: true, mod_differs: false, config: json!({ "app": true }) };
+        assert!(ok.problems(9149).is_empty());
+        for config in [json!({ "twitch": false }), json!({ "app": false }), Value::Null] {
+            assert_eq!(Rdr2Check { config, ..ok.clone() }.problems(9149).len(), 1);
+        }
+        assert_eq!(Rdr2Check { mod_differs: true, ..ok }.problems(9149).len(), 1);
+    }
+
+    /// Una carpeta de prueba vacía, con `bundle/` (lo que trae la app) y `game/` (el juego).
+    fn folders(name: &str) -> (PathBuf, PathBuf, PathBuf) {
+        let root = std::env::temp_dir().join(format!("chaos_core_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (bundle, game) = (root.join("bundle"), root.join("game"));
+        std::fs::create_dir_all(bundle.join("ChaosMod")).unwrap();
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(bundle.join("ChaosMod.asi"), "nuevo").unwrap();
+        std::fs::write(rdr2_config(&bundle), r#"{"app":true,"port":9149}"#).unwrap();
+        std::fs::write(game.join("RDR2.exe"), "").unwrap();
+        (root, bundle, game)
+    }
+
+    #[test]
+    fn copia_el_mod_y_respalda_lo_que_pisa() {
+        let (root, bundle, game) = folders("instala");
+        let dir = game.display().to_string();
+        assert_eq!(install_rdr2(&dir, 9149, &bundle).unwrap(), Vec::<PathBuf>::new());
+        let check = check_rdr2(&dir, Some(&bundle));
+        assert!(check.mod_installed && !check.mod_differs && check.config["app"] == true);
+        // Otra vez lo mismo: no hay nada que respaldar
+        assert!(install_rdr2(&dir, 9149, &bundle).unwrap().is_empty());
+
+        std::fs::write(game.join("ChaosMod.asi"), "viejo").unwrap();
+        assert!(check_rdr2(&dir, Some(&bundle)).mod_differs);
+        let first = install_rdr2(&dir, 9149, &bundle).unwrap();
+        std::fs::write(game.join("ChaosMod.asi"), "más viejo").unwrap();
+        let second = install_rdr2(&dir, 9149, &bundle).unwrap();
+        assert_eq!(std::fs::read_to_string(&first[0]).unwrap(), "viejo");
+        assert_eq!(std::fs::read_to_string(&second[0]).unwrap(), "más viejo");
+        assert_eq!(std::fs::read_to_string(game.join("ChaosMod.asi")).unwrap(), "nuevo");
+
+        install_rdr2(&dir, 5000, &bundle).unwrap();
+        assert_eq!(check_rdr2(&dir, Some(&bundle)).config["port"], 5000);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn no_copia_fuera_de_la_carpeta_del_juego() {
+        let (root, bundle, game) = folders("sin_juego");
+        std::fs::remove_file(game.join("RDR2.exe")).unwrap();
+        assert!(install_rdr2(&game.display().to_string(), 9149, &bundle).is_err());
+        assert!(install_rdr2("", 9149, &bundle).is_err());
+        assert!(!game.join("ChaosMod.asi").exists());
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

@@ -3,10 +3,11 @@
 
 use crate::engine::{default_settings, modifier_name, phase_name, rarity_name, severity_name, Chaos, Effect, Game, EVENT_ACTIONS, EVENT_TYPES, META_EFFECTS, RARITIES, SEVERITIES};
 use crate::events::Platform;
-use crate::mods::{check_rdr2, read_mod_config, write_mod_values, write_rdr2_config, ModConfig, Rdr2Check, MOD_DRAWING_KEYS};
+use crate::mods::{bundled_rdr2_mod, check_rdr2, install_rdr2, read_mod_config, write_mod_values, write_rdr2_config, ModConfig, Rdr2Check, MOD_DRAWING_KEYS};
 use crate::runtime::{lock, Command, Service};
 use crate::settings;
 use crate::theme::{self, display, t};
+use crate::{logfile, update};
 use eframe::egui::{self, Color32, RichText, Ui};
 use egui_extras::{Column, TableBuilder};
 use serde_json::{json, Value};
@@ -27,6 +28,8 @@ pub struct GameSpec {
     pub effects: &'static str,
     /// El ícono de la ventana, en PNG.
     pub icon: &'static [u8],
+    /// El repo de GitHub (`dueño/nombre`) donde se publican las releases.
+    pub repo: &'static str,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -48,6 +51,9 @@ struct SaMod {
 
 struct Rdr2Mod {
     check: Rdr2Check,
+    /// La carpeta con el mod que viene con la app, si está.
+    bundle: Option<std::path::PathBuf>,
+    confirm_install: bool,
     timer: bool,
     status: Option<(bool, String)>,
 }
@@ -68,6 +74,8 @@ pub struct ChaosApp {
 }
 
 pub fn run(spec: GameSpec) -> eframe::Result {
+    logfile::init(spec.app_id);
+    logfile::write(&format!("{} {} abierta.", spec.app_id, update::VERSION));
     let mut viewport = egui::ViewportBuilder::default().with_inner_size([1100.0, 720.0]).with_min_inner_size([820.0, 520.0]).with_title(spec.title);
     // Un PNG roto no debería impedir que abra la app: sin ícono, la ventana usa el del .exe
     if let Ok(icon) = eframe::icon_data::from_png_bytes(spec.icon) {
@@ -195,12 +203,13 @@ impl ChaosApp {
             severity: None,
             selected: BTreeSet::new(),
             sa: SaMod { info: None, chatroom: String::new(), drawing: BTreeMap::new(), status: None, confirm_fix: false },
-            rdr2: Rdr2Mod { check: Rdr2Check::default(), timer: true, status: None },
+            rdr2: Rdr2Mod { check: Rdr2Check::default(), bundle: bundled_rdr2_mod(), confirm_install: false, timer: true, status: None },
             dirty: true,
         };
         let count = lock(&app.service.engine).effects.len();
         app.service.log(true, format!("{} listo: {count} efectos.", app.spec.game.name()));
         app.connect();
+        app.check_updates();
         app.reload_mod_files();
         app
     }
@@ -208,6 +217,13 @@ impl ChaosApp {
     fn connect(&self) {
         let channels = PLATFORMS.iter().map(|p| (*p, self.channels.get(p.key()).cloned().unwrap_or_default())).collect();
         self.service.send(Command::Connect(channels));
+    }
+
+    /// Solo si el aviso está prendido.
+    fn check_updates(&self) {
+        if lock(&self.service.engine).settings["check_updates"].as_bool().unwrap_or(true) {
+            self.service.send(Command::CheckUpdate(self.spec.repo));
+        }
     }
 
     fn save(&mut self) {
@@ -235,7 +251,7 @@ impl ChaosApp {
                 }
             }
             Game::Rdr2 => {
-                self.rdr2.check = check_rdr2(&dir);
+                self.rdr2.check = check_rdr2(&dir, self.rdr2.bundle.as_deref());
                 self.rdr2.timer = self.rdr2.check.config["drawTimer"].as_bool().unwrap_or(true);
             }
         }
@@ -252,6 +268,10 @@ impl ChaosApp {
             ui.label(RichText::new(second).font(display(26.0)).strong().color(t().accent));
             if !t().subtitle.is_empty() {
                 ui.label(RichText::new(t().subtitle).italics().color(t().muted));
+            }
+            ui.label(RichText::new(format!("v{}", update::VERSION)).color(t().muted).size(11.0));
+            if let Some(version) = lock(&self.service.shared).update.clone() {
+                ui.hyperlink_to(RichText::new(format!("Hay versión {version}")).color(t().warn).size(12.0), update::releases_url(self.spec.repo));
             }
             ui.add_space(12.0);
             for (tab, name) in [(Tab::Round, "Ronda"), (Tab::Chat, "Chat"), (Tab::Rules, "Reglas"), (Tab::Effects, "Efectos"), (Tab::Game, "Juego")] {
@@ -760,10 +780,36 @@ impl ChaosApp {
                 }
                 note(ui, "Para verla mientras jugás. Se aplica al momento. Si la ronda tiene votos ocultos, en el juego aparece «?%» hasta que cierra la votación. La lista de efectos activos la dibuja siempre el mod.");
             });
+            self.about_panel(ui);
             let ui = &mut cols[1];
             match self.spec.game {
                 Game::Sa => self.sa_panel(ui),
                 Game::Rdr2 => self.rdr2_panel(ui),
+            }
+        });
+    }
+
+    fn about_panel(&mut self, ui: &mut Ui) {
+        panel(ui, "Acerca de", |ui| {
+            ui.label(format!("Versión {}", update::VERSION));
+            let mut on = lock(&self.service.engine).settings["check_updates"].as_bool().unwrap_or(true);
+            if ui.checkbox(&mut on, "Avisarme si hay una versión nueva").changed() {
+                lock(&self.service.engine).settings["check_updates"] = json!(on);
+                self.dirty = true;
+                if on {
+                    self.check_updates();
+                } else {
+                    lock(&self.service.shared).update = None;
+                }
+            }
+            note(ui, "Consulta la última release en GitHub, sin mandar datos tuyos.");
+            ui.hyperlink_to("Descargas", update::releases_url(self.spec.repo));
+            if let Some(dir) = logfile::path().and_then(std::path::Path::parent) {
+                if ui.button("Abrir la carpeta del registro (chaos.log)").clicked() {
+                    if let Err(e) = std::process::Command::new("explorer").arg(dir).spawn() {
+                        self.service.log(false, format!("No se pudo abrir la carpeta: {e}"));
+                    }
+                }
             }
         });
     }
@@ -871,6 +917,7 @@ impl ChaosApp {
                         lock(&self.service.engine).settings["game_dir"] = json!(folder.display().to_string());
                         self.dirty = true;
                         self.rdr2.status = None;
+                        self.rdr2.confirm_install = false;
                         self.reload_mod_files();
                     }
                 }
@@ -887,6 +934,36 @@ impl ChaosApp {
             };
             let (ok, text) = self.rdr2.status.clone().unwrap_or(computed);
             status_line(ui, ok, &text);
+            match self.rdr2.bundle.clone() {
+                None => note(ui, "Para copiar el mod desde acá, ChaosMod.asi y la carpeta ChaosMod/ tienen que estar al lado de ChaosRDR2.exe (como vienen en el zip)."),
+                Some(bundle) if self.rdr2.check.game_found => {
+                    if !self.rdr2.confirm_install && ui.add(primary("Copiar el mod a la carpeta del juego")).clicked() {
+                        self.rdr2.confirm_install = true;
+                    }
+                    if self.rdr2.confirm_install {
+                        ui.label(RichText::new(format!("Se van a copiar ChaosMod.asi y ChaosMod/config.json a {dir}. Si ya hay archivos distintos (incluida tu configuración del mod), antes se guardan con «.original». Cerrá el juego. Es solo para el modo historia.")).color(t().warn));
+                        ui.horizontal(|ui| {
+                            if ui.add(egui::Button::new("Copiar").fill(t().err).min_size(egui::vec2(80.0, 0.0))).clicked() {
+                                self.rdr2.confirm_install = false;
+                                let result = install_rdr2(&dir, port, &bundle);
+                                self.reload_mod_files();
+                                let (ok, text) = match result {
+                                    Ok(backups) if backups.is_empty() => (true, "Mod copiado.".to_string()),
+                                    Ok(backups) => (true, format!("Mod copiado. Respaldo de lo anterior: {}.", backups.iter().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy()).collect::<Vec<_>>().join(", "))),
+                                    Err(e) => (false, e),
+                                };
+                                self.service.log(ok, text.clone());
+                                // Si sigue faltando algo (Script Hook), se ve en la revisión
+                                self.rdr2.status = (!ok || self.rdr2.check.problems(port).is_empty()).then_some((ok, text));
+                            }
+                            if ui.button("Cancelar").clicked() {
+                                self.rdr2.confirm_install = false;
+                            }
+                        });
+                    }
+                }
+                Some(_) => {}
+            }
             if self.rdr2.check.config.is_object() {
                 ui.checkbox(&mut self.rdr2.timer, "Barra de tiempo arriba de todo");
                 if ui.button("Guardar en el archivo").clicked() {

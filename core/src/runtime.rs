@@ -27,6 +27,8 @@ pub struct Shared {
     pub log: VecDeque<LogLine>,
     /// Últimos mensajes del chat: (plataforma, usuario, texto).
     pub chat: VecDeque<(Platform, String, String)>,
+    /// La versión nueva publicada, si hay.
+    pub update: Option<String>,
 }
 
 pub enum Command {
@@ -34,6 +36,8 @@ pub enum Command {
     Connect(Vec<(Platform, String)>),
     /// Hay que pasarle al juego y al historial lo que dejó el motor después de un cambio desde la ventana.
     Sync,
+    /// Mira si el repo (`dueño/nombre`) publicó una versión nueva.
+    CheckUpdate(&'static str),
 }
 
 pub struct Service {
@@ -52,6 +56,7 @@ fn now() -> String {
 }
 
 fn push_log(shared: &Mutex<Shared>, ok: bool, line: String) {
+    crate::logfile::write(&line);
     let mut s = lock(shared);
     s.log.push_back((ok, now(), line));
     while s.log.len() > MAX_LOG {
@@ -77,6 +82,7 @@ impl Service {
                     let mut platforms: Vec<(Platform, JoinHandle<()>)> = Vec::new();
                     let mut ticker = tokio::time::interval(Duration::from_millis(250));
                     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                    let (update_tx, mut update_rx) = unbounded_channel::<String>();
                     loop {
                         // Chat, estado o historial nuevos: la ventana tiene que redibujarse
                         let mut news = false;
@@ -111,9 +117,22 @@ impl Service {
                                     LinkEvent::Failed(error) => e.link_failed(error),
                                 }
                             }
+                            Some(version) = update_rx.recv() => {
+                                news = true;
+                                push_log(&shared_bg, true, format!("Hay una versión nueva: {version}"));
+                                lock(&shared_bg).update = Some(version);
+                            }
                             command = command_rx.recv() => match command {
                                 None => break,
                                 Some(Command::Sync) => {}
+                                Some(Command::CheckUpdate(repo)) => {
+                                    let found = update_tx.clone();
+                                    tokio::spawn(async move {
+                                        if let Some(version) = crate::update::check(repo).await {
+                                            let _ = found.send(version);
+                                        }
+                                    });
+                                }
                                 Some(Command::Connect(channels)) => {
                                     for (platform, handle) in platforms.drain(..) {
                                         handle.abort();

@@ -10,6 +10,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         title: "Chaos Mod · Red Dead Redemption 2",
         effects: include_str!("../assets/chaos_effects_rdr2.json"),
         icon: include_bytes!("../assets/icon.png"),
+        repo: "TizianoBertinetti/chaos-rdr2",
     })?;
     Ok(())
 }

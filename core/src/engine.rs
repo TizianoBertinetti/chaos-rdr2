@@ -73,7 +73,7 @@ pub fn default_settings(game: Game) -> Value {
         "severity_seconds": { "suave": 60, "normal": 45, "fuerte": 30, "extremo": 20 },
         "effect_overrides": {}, "disabled_effects": null, "no_repeat_rounds": 4, "vote_mode": "most", "meta_chance": 15, "meta_disabled": [],
         "events": { "enabled": true, "gap": 8, "types": types },
-        "vote_source": "app", "game_voting": true,
+        "vote_source": "app", "game_voting": true, "check_updates": true,
         "channels": { "kick": "", "tiktok": "", "twitch": "", "youtube": "" },
         "platforms": { "kick": true, "tiktok": true, "twitch": true, "youtube": true },
         "rapid_fire_reward": "Rapid Fire", "rapid_fire_seconds": 15, "mod_config_path": "", "game_dir": ""
