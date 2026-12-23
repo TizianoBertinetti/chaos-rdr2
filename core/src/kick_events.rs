@@ -177,19 +177,10 @@ impl KickEvents {
     }
 }
 
-/// Línea del registro para un evento sin manejar, con el contenido recortado a 200 caracteres.
-pub fn format_unknown(name: &str, data: Option<&Value>) -> String {
-    let raw = match data {
-        None => String::new(),
-        Some(Value::String(s)) => s.clone(),
-        Some(v) => v.to_string(),
-    };
-    let snippet: String = raw.chars().take(200).collect();
-    if snippet.is_empty() {
-        format!("[Kick] Evento sin manejar: {name}")
-    } else {
-        format!("[Kick] Evento sin manejar: {name} {snippet}")
-    }
+/// Línea del registro para un evento sin manejar. Solo el nombre: el contenido puede traer texto del
+/// chat y el registro se guarda en disco.
+pub fn format_unknown(name: &str) -> String {
+    format!("[Kick] Evento sin manejar: {name}")
 }
 
 #[cfg(test)]
@@ -272,23 +263,7 @@ mod tests {
     }
 
     #[test]
-    fn format_unknown_recorta_a_200() {
-        let line = format_unknown("App\\Events\\StrangeEvent", Some(&json!({ "text": "x".repeat(300) })));
-        let payload = line.strip_prefix("[Kick] Evento sin manejar: App\\Events\\StrangeEvent ").unwrap();
-        assert_eq!(payload.chars().count(), 200);
-    }
-
-    #[test]
-    fn format_unknown_objetos_textos_y_vacios() {
-        assert_eq!(
-            format_unknown("App\\Events\\Small", Some(&json!({ "foo": "bar" }))),
-            "[Kick] Evento sin manejar: App\\Events\\Small {\"foo\":\"bar\"}"
-        );
-        assert_eq!(
-            format_unknown("App\\Events\\SmallStr", Some(&json!("raw string payload"))),
-            "[Kick] Evento sin manejar: App\\Events\\SmallStr raw string payload"
-        );
-        assert_eq!(format_unknown("App\\Events\\None", Some(&Value::Null)), "[Kick] Evento sin manejar: App\\Events\\None null");
-        assert_eq!(format_unknown("App\\Events\\Empty", None), "[Kick] Evento sin manejar: App\\Events\\Empty");
+    fn format_unknown_anota_solo_el_nombre() {
+        assert_eq!(format_unknown("App\\Events\\StrangeEvent"), "[Kick] Evento sin manejar: App\\Events\\StrangeEvent");
     }
 }

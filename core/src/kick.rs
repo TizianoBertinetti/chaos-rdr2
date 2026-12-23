@@ -5,11 +5,10 @@
 //! 3. WebSocket a Pusher, suscripción a `chatrooms.<id>.v2` (mensajes) y `chatroom_<id>` (canjes).
 //!
 //! Las alertas (subs, regalos, raids, follows, KICKs) salen de kick_events.rs.
-//! Con sesión en el relay oficial, el chat llega por `kick_account::spawn_relay_chat`.
 
 use crate::alerts::AlertInput;
 use crate::bus::Bus;
-use crate::events::{string_to_color, ChatMessage, Reply, Platform};
+use crate::events::{channel_name, string_to_color, ChatMessage, Reply, Platform};
 use crate::kick_events::{format_unknown, KickEvents};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
@@ -32,6 +31,7 @@ enum KickError {
 /// Conecta y reconecta solo (5 s, duplicando hasta 1 min). Abortar el handle corta la conexión.
 pub fn spawn(bus: Bus, username: String) -> JoinHandle<()> {
     tokio::spawn(async move {
+        let username = channel_name(&username, "kick.com");
         if username.is_empty() {
             return;
         }
@@ -58,26 +58,15 @@ pub fn spawn(bus: Bus, username: String) -> JoinHandle<()> {
                     bus.set_platform(Platform::Kick, false, format!("{e}. Reintenta en {secs} s."));
                     bus.log(format!("△ [Kick] {e}. Reintentando en {secs} s"));
                 }
-                Ok(()) => bus.log("△ [Kick] Se cortó la conexión; reconectando"),
+                Ok(()) => {
+                    bus.set_platform(Platform::Kick, false, format!("Se cortó la conexión. Reintenta en {} s.", delay.as_secs()));
+                    bus.log("△ [Kick] Se cortó la conexión; reconectando");
+                }
             }
             tokio::time::sleep(delay).await;
             delay = (delay * 2).min(Duration::from_secs(60));
         }
     })
-}
-
-/// El canal tal como se puede comparar: acepta «@Nombre» o el link, y Kick cambia `_` por `-` en el link.
-fn comparable(channel: &str) -> String {
-    let channel = channel.trim().trim_end_matches('/');
-    channel.rsplit('/').next().unwrap_or("").trim_start_matches('@').to_lowercase().replace('_', "-")
-}
-
-/// Se está leyendo por la conexión pública un canal que no es de ninguna de las cuentas conectadas.
-/// Sin saber el nombre de la cuenta (o sin canal escrito) no se da por ajeno.
-pub fn is_foreign(channel: &str, accounts: &[&str]) -> bool {
-    let channel = comparable(channel);
-    let mut known = accounts.iter().map(|a| comparable(a)).filter(|a| !a.is_empty()).peekable();
-    !channel.is_empty() && known.peek().is_some() && known.all(|a| a != channel)
 }
 
 struct Channel {
@@ -109,24 +98,6 @@ async fn channel_info(http: &reqwest::Client, username: &str) -> Result<Channel,
         return Err(KickError::Other("El canal no trae chatroom".into()));
     }
     Ok(Channel { channel_id: data["id"].clone(), chatroom_id, user_id: data["user_id"].clone() })
-}
-
-/// La foto de perfil de un canal, para la barra lateral.
-pub async fn profile_pic(username: &str) -> Option<String> {
-    let http = reqwest::Client::builder().user_agent(UA).timeout(Duration::from_secs(15)).build().ok()?;
-    let data: Value = http.get(format!("https://kick.com/api/v1/channels/{username}")).header("Accept", "application/json").send().await.ok()?.json().await.ok()?;
-    data["user"]["profile_pic"].as_str().filter(|url| url.starts_with("https://")).map(str::to_string)
-}
-
-/// Si existe ese canal de Kick. `None`: Kick no contestó algo claro.
-pub async fn channel_exists(username: &str) -> Option<bool> {
-    let http = reqwest::Client::builder().user_agent(UA).timeout(Duration::from_secs(15)).build().ok()?;
-    let response = http.get(format!("https://kick.com/api/v1/channels/{username}")).header("Accept", "application/json").send().await.ok()?;
-    match response.status().as_u16() {
-        200..=299 => Some(true),
-        404 => Some(false),
-        _ => None,
-    }
 }
 
 /// La clave vigente del chat, como la pide la web de Kick; si falla, la última conocida.
@@ -165,8 +136,9 @@ async fn run(
     let url = format!(
         "wss://ws-{cluster}.pusher.com/app/{key}?protocol=7&client=js&version=8.4.0&flash=false"
     );
-    let (ws, _) = tokio_tungstenite::connect_async(&url)
+    let (ws, _) = tokio::time::timeout(Duration::from_secs(20), tokio_tungstenite::connect_async(&url))
         .await
+        .map_err(|_| KickError::Other("El chat no respondió".into()))?
         .map_err(|e| KickError::Other(format!("No se pudo abrir el chat ({e})")))?;
     let (mut tx, mut rx) = ws.split();
 
@@ -240,7 +212,7 @@ async fn run(
                             bus.alert(alert, chat);
                         }
                         if KickEvents::unknown(&event) && unknown_logged.insert(event.clone()) {
-                            bus.log(format!("※ {}", format_unknown(&event, Some(&data))));
+                            bus.log(format!("※ {}", format_unknown(&event)));
                         }
                     }
                 }
@@ -343,15 +315,6 @@ fn chat_from_event(event: &str, data: &Value) -> Option<ChatMessage> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn distingue_el_canal_propio_de_uno_ajeno() {
-        for own in ["Mi_Canal", "@mi_canal", "https://kick.com/mi-canal/", ""] {
-            assert!(!is_foreign(own, &["mi_canal"]), "{own}");
-        }
-        assert!(is_foreign("otro", &["", "mi_canal"]));
-        assert!(!is_foreign("otro", &["", ""]), "sin saber la cuenta no se da por ajeno");
-    }
 
     #[test]
     fn lee_a_quien_contesta_una_respuesta() {

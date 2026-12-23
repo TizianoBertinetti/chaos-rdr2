@@ -159,8 +159,7 @@ push a `main` y en cada pull request.
 
 - Ajustes en `%APPDATA%\Chaos RDR2\settings.json`.
 - Registro en `%APPDATA%\Chaos RDR2\chaos.log` (hasta 1 MB, más uno anterior): guarda canales,
-  eventos con nombre de usuario y errores. No guarda los mensajes del chat, salvo hasta 200 caracteres de un
-  evento de Kick que la app no reconoce, que podrían incluir datos del usuario.
+  eventos con nombre de usuario y errores. No guarda los mensajes del chat; de un evento de Kick que la app no reconoce anota solo el nombre.
 - Se conecta a Kick, Twitch, YouTube y TikTok solo para los canales que cargues. TikTok pasa además
   por `api.eulerstream.com`, que recibe el identificador de la sala del directo.
 - El aviso de versión nueva consulta la última release en GitHub al abrir, sin mandar datos tuyos.
