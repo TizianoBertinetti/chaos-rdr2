@@ -10,4 +10,5 @@ Primera versión pública (beta).
   juego, con confirmación y respaldo de lo que pisa.
 - La revisión de la instalación detecta el mod original y un mod distinto al que trae la app.
 - El mod rechaza las conexiones de páginas web.
+- Visita guiada en el primer arranque: señala en la propia ventana qué tocar para conectar el chat, poner el mod y empezar.
 - Registro en `chaos.log`, versión visible y aviso de versión nueva (se puede apagar).

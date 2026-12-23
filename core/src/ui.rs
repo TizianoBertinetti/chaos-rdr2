@@ -7,6 +7,7 @@ use crate::mods::{bundled_rdr2_mod, check_rdr2, install_rdr2, read_mod_config, w
 use crate::runtime::{lock, Command, Service};
 use crate::settings;
 use crate::theme::{self, display, t};
+use crate::tour::{self, Place, Seen, Target, Tour};
 use crate::{logfile, update};
 use eframe::egui::{self, Color32, RichText, Ui};
 use egui_extras::{Column, TableBuilder};
@@ -71,6 +72,9 @@ pub struct ChaosApp {
     sa: SaMod,
     rdr2: Rdr2Mod,
     dirty: bool,
+    tour: Tour,
+    /// Se guardaron canales desde que empezó la visita guiada.
+    tour_saved: bool,
 }
 
 pub fn run(spec: GameSpec) -> eframe::Result {
@@ -156,8 +160,9 @@ fn status_line(ui: &mut Ui, ok: bool, text: &str) {
     ui.label(RichText::new(text).color(if ok { t().ok } else { t().warn }));
 }
 
-fn panel(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
-    egui::Frame::group(ui.style()).fill(t().panel).inner_margin(12.0).show(ui, |ui| {
+/// Un panel con título. Devuelve dónde quedó, para la visita guiada.
+fn panel(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) -> egui::Rect {
+    let frame = egui::Frame::group(ui.style()).fill(t().panel).inner_margin(12.0).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.label(RichText::new(title).font(display(17.0)).strong().color(t().accent));
         ui.add_space(4.0);
@@ -165,6 +170,7 @@ fn panel(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
         ui.with_layout(egui::Layout::top_down(egui::Align::Min), body);
     });
     ui.add_space(8.0);
+    frame.response.rect
 }
 
 /// Barra de progreso simple (la de egui dibuja un punto aunque esté en 0).
@@ -205,7 +211,17 @@ impl ChaosApp {
             sa: SaMod { info: None, chatroom: String::new(), drawing: BTreeMap::new(), status: None, confirm_fix: false },
             rdr2: Rdr2Mod { check: Rdr2Check::default(), bundle: bundled_rdr2_mod(), confirm_install: false, timer: true, status: None },
             dirty: false,
+            tour: Tour::default(),
+            tour_saved: false,
         };
+        // A quien ya usaba la app no le aparece sola
+        let (seen, used) = {
+            let e = lock(&app.service.engine);
+            (e.settings["tour_seen"].as_bool().unwrap_or(false), app.channels.values().any(|c| !c.trim().is_empty()))
+        };
+        if !seen && !used {
+            app.tour.start();
+        }
         let count = lock(&app.service.engine).effects.len();
         app.service.log(true, format!("{} listo: {count} efectos.", app.spec.game.name()));
         if let Some(warning) = warning {
@@ -278,7 +294,13 @@ impl ChaosApp {
             }
             ui.add_space(12.0);
             for (tab, name) in [(Tab::Round, "Ronda"), (Tab::Chat, "Chat"), (Tab::Rules, "Reglas"), (Tab::Effects, "Efectos"), (Tab::Game, "Juego")] {
-                ui.selectable_value(&mut self.tab, tab, name);
+                let shown = ui.selectable_value(&mut self.tab, tab, name);
+                match tab {
+                    Tab::Round => tour::mark(ui.ctx(), Target::RoundTab, shown.rect),
+                    Tab::Chat => tour::mark(ui.ctx(), Target::ChatTab, shown.rect),
+                    Tab::Game => tour::mark(ui.ctx(), Target::GameTab, shown.rect),
+                    Tab::Rules | Tab::Effects => {}
+                }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let (color, text) = if !running {
@@ -290,7 +312,8 @@ impl ChaosApp {
                 } else {
                     (t().warn, "Esperando al juego")
                 };
-                ui.label(RichText::new(format!("● {text}")).color(color));
+                let state = ui.label(RichText::new(format!("● {text}")).color(color));
+                tour::mark(ui.ctx(), Target::State, state.rect);
                 if running {
                     ui.label(RichText::new(phase_name(&phase)).color(t().muted));
                 }
@@ -319,7 +342,9 @@ impl ChaosApp {
                     ui.label(RichText::new(if running { clock(e.time_left) } else { "--:--".into() }).font(display(40.0)).strong());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let start = if running { egui::Button::new(RichText::new("Detener").strong()).fill(t().track) } else { primary("Iniciar Chaos") };
-                        if ui.add(start).clicked() {
+                        let start = ui.add(start);
+                        tour::mark(ui.ctx(), Target::StartButton, start.rect);
+                        if start.clicked() {
                             if running {
                                 e.stop();
                             } else {
@@ -469,11 +494,45 @@ impl ChaosApp {
         }
     }
 
+    /// La visita guiada, encima de todo. Al cerrarla queda anotada para que no vuelva a abrirse sola.
+    fn show_tour(&mut self, ctx: &egui::Context) {
+        if !self.tour.active() {
+            return;
+        }
+        let (running, port) = {
+            let e = lock(&self.service.engine);
+            (e.running(), e.port())
+        };
+        let status = lock(&self.service.shared).status.clone();
+        let used: Vec<Platform> = PLATFORMS.into_iter().filter(|p| self.channels.get(p.key()).is_some_and(|c| !c.trim().is_empty())).collect();
+        let seen = Seen {
+            saved: self.tour_saved,
+            connected: used.iter().any(|p| status.is_connected(*p)),
+            error: used.iter().map(|p| status.error(*p)).find(|e| !e.is_empty()).unwrap_or_default().to_string(),
+            mod_ready: match self.spec.game {
+                Game::Sa => self.sa.info.is_some(),
+                Game::Rdr2 => self.rdr2.check.problems(port).is_empty(),
+            },
+            running,
+        };
+        let place = match self.tab {
+            Tab::Chat => Place::Chat,
+            Tab::Game => Place::Game,
+            Tab::Round => Place::Round,
+            Tab::Rules | Tab::Effects => Place::Other,
+        };
+        self.tour.show(ctx, self.spec.game, place, &seen);
+        if !self.tour.active() {
+            lock(&self.service.engine).settings["tour_seen"] = json!(true);
+            self.dirty = true;
+        }
+    }
+
     fn chat_tab(&mut self, ui: &mut Ui) {
         let status = lock(&self.service.shared).status.clone();
         ui.columns(2, |cols| {
             let ui = &mut cols[0];
-            panel(ui, "Canales", |ui| {
+            let channels = panel(ui, "Canales", |ui| {
                 egui::Grid::new("canales").num_columns(3).spacing([12.0, 8.0]).show(ui, |ui| {
                     for p in PLATFORMS {
                         ui.label(p.label());
@@ -507,11 +566,13 @@ impl ChaosApp {
                         }
                     }
                     self.dirty = true;
+                    self.tour_saved = self.channels.values().any(|c| !c.trim().is_empty());
                     self.connect();
                 }
                 note(ui, "Se lee el chat público, sin iniciar sesión. Los votos (1, 2 o 3) y los eventos del stream que aparecen en el chat (subs, regalos, raids, bits, Super Chats, regalos de TikTok) llegan de cada plataforma tildada en Ronda → Plataformas.");
                 note(ui, "TikTok usa un servicio externo (Euler Stream) para firmar la conexión y YouTube lee la página del directo: si cambian, pueden dejar de andar.");
             });
+            tour::mark(ui.ctx(), Target::Channels, channels);
             let ui = &mut cols[1];
             panel(ui, "Chat en vivo", |ui| {
                 egui::ScrollArea::vertical().auto_shrink(false).max_height(ui.available_height() - 20.0).stick_to_bottom(true).show(ui, |ui| {
@@ -807,6 +868,10 @@ impl ChaosApp {
                 }
             }
             note(ui, "Consulta la última release en GitHub, sin mandar datos tuyos.");
+            if ui.button("Ver la visita guiada").clicked() {
+                self.tour_saved = false;
+                self.tour.start();
+            }
             ui.hyperlink_to("Descargas", update::releases_url(self.spec.repo));
             if let Some(dir) = logfile::path().and_then(std::path::Path::parent) {
                 if ui.button("Abrir la carpeta del registro (chaos.log)").clicked() {
@@ -824,7 +889,7 @@ impl ChaosApp {
             (e.settings["mod_config_path"].as_str().unwrap_or("").to_string(), e.port(), e.settings["vote_source"].as_str().unwrap_or("app").to_string())
         };
         let kick_chatroom = lock(&self.service.shared).status.kick_chatroom_id.clone();
-        panel(ui, "Archivo del mod", |ui| {
+        let place = panel(ui, "Archivo del mod", |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(if path.is_empty() { "TrilogyChaosMod.SA.toml (carpeta del GTA SA)" } else { &path }).color(t().muted));
                 if ui.button("Buscar…").clicked() {
@@ -906,6 +971,7 @@ impl ChaosApp {
             }
             note(ui, "El juego lee el archivo al arrancar: reinicialo para ver los cambios.");
         });
+        tour::mark(ui.ctx(), Target::Mod, place);
     }
 
     fn rdr2_panel(&mut self, ui: &mut Ui) {
@@ -913,7 +979,7 @@ impl ChaosApp {
             let e = lock(&self.service.engine);
             (e.settings["game_dir"].as_str().unwrap_or("").to_string(), e.port())
         };
-        panel(ui, "Mod de Red Dead Redemption 2", |ui| {
+        let place = panel(ui, "Mod de Red Dead Redemption 2", |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(if dir.is_empty() { "Carpeta del juego (donde está RDR2.exe)" } else { &dir }).color(t().muted));
                 if ui.button("Buscar…").clicked() {
@@ -978,6 +1044,7 @@ impl ChaosApp {
             note(ui, "Hace falta Script Hook RDR2 (dev-c.com/rdr2/scripthookrdr2): copiá ScriptHookRDR2.dll y dinput8.dll a la carpeta del juego. El mod es ChaosMod.asi (edición modificada, código en github.com/TizianoBertinetti/ChaosModRDR) con su carpeta ChaosMod/.");
             note(ui, "Solo anda en el modo historia. Usá una partida aparte: hay efectos que sacan armas, plata u honor.");
         });
+        tour::mark(ui.ctx(), Target::Mod, place);
     }
 }
 
@@ -995,6 +1062,7 @@ impl eframe::App for ChaosApp {
             Tab::Effects => self.effects_tab(ui),
             Tab::Game => self.game_tab(ui),
         });
+        self.show_tour(ui.ctx());
         self.save();
         if lock(&self.service.engine).running() {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));

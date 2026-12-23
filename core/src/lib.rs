@@ -16,6 +16,7 @@ pub mod settings;
 pub mod theme;
 pub mod tiktok;
 pub mod tiktok_proto;
+mod tour;
 pub mod twitch;
 pub mod ui;
 pub mod update;

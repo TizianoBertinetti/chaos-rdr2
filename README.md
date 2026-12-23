@@ -58,6 +58,8 @@ No uses el mod de las releases de clixff: no abre la conexión con la app.
 
 ## Primer uso
 
+La primera vez, una visita guiada señala en la ventana qué tocar y avanza sola a medida que lo hacés. Se puede saltar y repetir desde Juego → Acerca de.
+
 1. En **Chat**, escribí el canal de cada plataforma y tocá «Guardar y conectar». Se lee el chat
    público sin iniciar sesión.
 2. Tocá **Iniciar Chaos** y abrí el juego. El chat vota escribiendo `1`, `2` o `3` (también `#2` u `opción 3`).

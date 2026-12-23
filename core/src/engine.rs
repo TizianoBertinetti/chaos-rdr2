@@ -75,7 +75,7 @@ pub fn default_settings(game: Game) -> Value {
         "vote_source": "app", "game_voting": true, "check_updates": true,
         "channels": { "kick": "", "tiktok": "", "twitch": "", "youtube": "" },
         "platforms": { "kick": true, "tiktok": true, "twitch": true, "youtube": true },
-        "rapid_fire_reward": "Rapid Fire", "rapid_fire_seconds": 15, "mod_config_path": "", "game_dir": ""
+        "rapid_fire_reward": "Rapid Fire", "rapid_fire_seconds": 15, "mod_config_path": "", "game_dir": "", "tour_seen": false
     })
 }
 
