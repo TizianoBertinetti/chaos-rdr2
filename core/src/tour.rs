@@ -152,7 +152,7 @@ fn words(step: Step, target: Option<Target>, game: Game) -> (&'static str, &'sta
         },
         (Step::Start, Some(Target::RoundTab)) => ("Empezá la votación", "Tocá la pestaña «Ronda»."),
         (Step::Start, _) => ("Empezá la votación", "Tocá «Iniciar Chaos». El chat vota escribiendo 1, 2 o 3."),
-        (Step::Connect, _) => ("Abrí el juego", "Cargá una partida: acá tiene que decir «Juego conectado». Si no, en Ronda el Historial dice por qué. Esta visita queda en Juego, en «Acerca de»."),
+        (Step::Connect, _) => ("Abrí el juego", "Cargá una partida. Arriba va a cambiar de «Esperando al juego» a «Juego conectado». Si no cambia, mirá el Historial en Ronda. Para ver esta visita de nuevo: Juego, «Acerca de»."),
     }
 }
 
@@ -200,7 +200,8 @@ impl Tour {
             painter.rect_stroke(hole, 3.0, Stroke::new(2.5, t().accent), StrokeKind::Inside);
         }
         let mut next = None;
-        let place = card_place(hole, self.card_height, view);
+        // El último paso manda a mirar el Historial, que está justo debajo de lo señalado: la tarjeta va al pie
+        let place = if step == Step::Connect { view.max - egui::vec2(CARD_WIDTH + MARGIN, self.card_height + MARGIN) } else { card_place(hole, self.card_height, view) };
         let card = egui::Area::new(Id::unique("visita-tarjeta")).order(Order::Tooltip).fixed_pos(place).constrain(false).show(ctx, |ui| {
             egui::Frame::new().fill(t().panel).stroke(Stroke::new(1.0, t().line)).corner_radius(4.0).inner_margin(16.0).show(ui, |ui| {
                 ui.set_width(CARD_WIDTH - 34.0);
@@ -215,7 +216,9 @@ impl Tour {
                         });
                     });
                 }
-                ui.label(RichText::new(title).font(display(20.0)).strong().color(t().text));
+                // La gótica del GTA es para el logo: en una frase cuesta leerla
+                let font = if game == Game::Sa { egui::FontId::proportional(19.0) } else { display(20.0) };
+                ui.label(RichText::new(title).font(font).strong().color(t().text));
                 ui.label(RichText::new(text).color(t().text).size(14.0));
                 let waiting = step == Step::Channel && seen.saved && !seen.connected;
                 if waiting {
