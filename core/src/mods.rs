@@ -136,19 +136,33 @@ pub fn install_rdr2(dir: &str, port: i64, bundle: &Path) -> Result<Vec<PathBuf>,
         config = serde_json::to_vec_pretty(&data).map_err(|e| e.to_string())?;
     }
     let files = [(game.join(RDR2_ASI), asi), (rdr2_config(game), config)];
-    let failed = |e: std::io::Error| format!("No se pudo copiar: {e}. Cerrá el juego y probá de nuevo.");
+    let failed = |e: std::io::Error| {
+        let hint = if e.kind() == std::io::ErrorKind::PermissionDenied { " Si está en Archivos de programa, copiá ChaosMod.asi y la carpeta ChaosMod a mano." } else { "" };
+        format!("No se pudo copiar: {e}. Cerrá el juego y probá de nuevo.{hint}")
+    };
     std::fs::create_dir_all(game.join("ChaosMod")).map_err(failed)?;
     // Primero todos los respaldos: si alguno falla, no se pisa nada
     let mut backups = Vec::new();
+    let mut before = Vec::new();
     for (path, content) in &files {
-        if path.is_file() && std::fs::read(path).map_err(failed)? != *content {
+        before.push(if path.is_file() { Some(std::fs::read(path).map_err(failed)?) } else { None });
+        if before.last().is_some_and(|old| old.as_ref().is_some_and(|old| old != content)) {
             let backup = backup_path(path);
             std::fs::copy(path, &backup).map_err(failed)?;
             backups.push(backup);
         }
     }
-    for (path, content) in &files {
-        std::fs::write(path, content).map_err(failed)?;
+    for (i, (path, content)) in files.iter().enumerate() {
+        if let Err(e) = std::fs::write(path, content) {
+            // Un .asi nuevo con la configuración vieja no sirve: vuelve todo a como estaba
+            for ((path, _), old) in files.iter().zip(&before).take(i + 1) {
+                let _ = match old {
+                    Some(old) => std::fs::write(path, old),
+                    None => std::fs::remove_file(path),
+                };
+            }
+            return Err(failed(e));
+        }
     }
     Ok(backups)
 }
@@ -246,6 +260,19 @@ mod tests {
 
         install_rdr2(&dir, 5000, &bundle).unwrap();
         assert_eq!(check_rdr2(&dir, Some(&bundle)).config["port"], 5000);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn si_falla_a_la_mitad_deja_el_mod_como_estaba() {
+        let (root, bundle, game) = folders("a_medias");
+        // Una carpeta con el nombre del archivo hace fallar la segunda escritura
+        std::fs::create_dir_all(rdr2_config(&game)).unwrap();
+        assert!(install_rdr2(&game.display().to_string(), 9149, &bundle).is_err());
+        assert!(!game.join("ChaosMod.asi").exists());
+        std::fs::write(game.join("ChaosMod.asi"), "viejo").unwrap();
+        assert!(install_rdr2(&game.display().to_string(), 9149, &bundle).is_err());
+        assert_eq!(std::fs::read_to_string(game.join("ChaosMod.asi")).unwrap(), "viejo");
         std::fs::remove_dir_all(root).unwrap();
     }
 
