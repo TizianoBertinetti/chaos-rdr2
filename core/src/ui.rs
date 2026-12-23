@@ -442,7 +442,7 @@ impl ChaosApp {
                     ui,
                     match game {
                         Game::Sa => "El mod (TrilogyChaosMod.SA.asi) se conecta solo a esta app cuando el Chaos está iniciado y el juego abierto. El puerto tiene que coincidir con Chaos.GUIWebsocketPort del .toml del mod. Cerrá la KickChaosGUI y el Chaos de Streamer Hub: usan el mismo puerto.",
-                        Game::Rdr2 => "La app se conecta sola al mod (ChaosMod.asi, versión para Streamer Hub) cuando el Chaos está iniciado y el juego abierto, y el mod se prende solo: no hace falta F7. El puerto tiene que coincidir con «port» de ChaosMod/config.json.",
+                        Game::Rdr2 => "La app se conecta sola al mod (ChaosMod.asi, la edición que viene en el ZIP) cuando el Chaos está iniciado y el juego abierto, y el mod se prende solo: no hace falta F7. El puerto tiene que coincidir con «port» de ChaosMod/config.json.",
                     },
                 );
             });
@@ -975,7 +975,7 @@ impl ChaosApp {
                     self.rdr2.status = Some(if saved { (true, "Guardado. En el juego, apretá F7 dos veces para que lo lea.".to_string()) } else { (false, "No se pudo guardar el archivo.".to_string()) });
                 }
             }
-            note(ui, "Hace falta Script Hook RDR2 (dev-c.com/rdr2/scripthookrdr2): copiá ScriptHookRDR2.dll y dinput8.dll a la carpeta del juego. El mod es ChaosMod.asi (fork para Streamer Hub, código en github.com/TizianoBertinetti/ChaosModRDR) con su carpeta ChaosMod/.");
+            note(ui, "Hace falta Script Hook RDR2 (dev-c.com/rdr2/scripthookrdr2): copiá ScriptHookRDR2.dll y dinput8.dll a la carpeta del juego. El mod es ChaosMod.asi (edición modificada, código en github.com/TizianoBertinetti/ChaosModRDR) con su carpeta ChaosMod/.");
             note(ui, "Solo anda en el modo historia. Usá una partida aparte: hay efectos que sacan armas, plata u honor.");
         });
     }

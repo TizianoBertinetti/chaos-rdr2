@@ -136,7 +136,7 @@ La versión está solo en `Cargo.toml` (`[workspace.package]`). Subir una etique
 | `core/` | Motor de votaciones, conectores de las 4 plataformas e interfaz `egui` |
 | `mod/` | El mod compilado, su configuración y licencias (ver `mod/ORIGEN.txt`) |
 
-Hay 65 tests unitarios que no usan red ni el juego (votos, rondas, metaefectos, ajustes, instalación del mod y
+Hay 71 tests unitarios que no usan red ni el juego (votos, rondas, metaefectos, ajustes, instalación del mod y
 conectores con respuestas armadas a mano). La CI corre `clippy`, los tests y la compilación de release en cada
 push a `main` y en cada pull request.
 
@@ -147,7 +147,6 @@ push a `main` y en cada pull request.
 - Las conexiones con las plataformas no son APIs oficiales para este uso y pueden dejar de andar
   sin aviso. TikTok depende de un servicio de terceros, `api.eulerstream.com`, para firmar la
   conexión (tiene sus propios límites); YouTube lee la página del directo.
-- El canal de Kick se usa tal como lo escribís: sin `@` ni enlace completo.
 - Los votantes se distinguen por nombre visible: en YouTube, dos personas con el mismo nombre comparten el voto.
 - Un mensaje con bits en Twitch cuenta como evento, no como voto.
 - El mod no pide autenticación: cualquier programa de tu PC puede conectarse al puerto local y reemplazar a la
