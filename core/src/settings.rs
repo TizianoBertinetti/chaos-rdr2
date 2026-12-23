@@ -1,7 +1,7 @@
 //! Ajustes de cada app en `%APPDATA%\<app>\settings.json`.
 
 use serde_json::Value;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub fn path(app: &str) -> PathBuf {
     let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
@@ -31,9 +31,30 @@ pub fn merge(defaults: &Value, saved: &Value) -> Value {
     }
 }
 
-pub fn load(app: &str, defaults: &Value) -> Value {
-    let saved = std::fs::read_to_string(path(app)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or(Value::Null);
-    merge(defaults, &saved)
+/// Los ajustes y, si el archivo no se pudo leer, un aviso para el historial.
+pub fn load(app: &str, defaults: &Value) -> (Value, Option<String>) {
+    load_file(&path(app), defaults)
+}
+
+/// Un archivo dañado se aparta como `settings.json.roto`: guardar encima borraría los canales y las reglas.
+fn load_file(file: &Path, defaults: &Value) -> (Value, Option<String>) {
+    let bytes = match std::fs::read(file) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (defaults.clone(), None),
+        Err(e) => return (defaults.clone(), Some(format!("No se pudieron leer los ajustes ({e}): se usan los de fábrica."))),
+    };
+    // El Bloc de notas puede guardar con BOM
+    let text = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
+    if let Some(saved) = serde_json::from_slice::<Value>(text).ok().filter(Value::is_object) {
+        return (merge(defaults, &saved), None);
+    }
+    let name = |n: u32| file.with_extension(if n == 1 { "json.roto".to_string() } else { format!("json.roto-{n}") });
+    let kept = (1..).map(name).find(|p| !p.exists()).expect("siempre hay un nombre libre");
+    let warning = match std::fs::rename(file, &kept).or_else(|_| std::fs::copy(file, &kept).map(|_| ())) {
+        Ok(()) => format!("El archivo de ajustes estaba dañado: se usan los de fábrica y el anterior quedó en {}.", kept.display()),
+        Err(e) => format!("El archivo de ajustes está dañado y no se pudo hacer una copia ({e}): el próximo cambio lo va a reemplazar."),
+    };
+    (defaults.clone(), Some(warning))
 }
 
 /// Escribe a un archivo temporal y lo renombra: si se corta a la mitad, queda el anterior.
@@ -66,6 +87,27 @@ mod tests {
         assert_eq!(merged["port"], 1234);
         assert_eq!(merged["events"], json!({ "gap": 3, "enabled": true }));
         assert_eq!(merged["disabled_effects"], json!(["a"]));
+    }
+
+    #[test]
+    fn un_archivo_dañado_se_aparta_sin_perderlo() {
+        let dir = std::env::temp_dir().join(format!("chaos_core_ajustes_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("settings.json");
+        let defaults = json!({ "port": 1 });
+        assert_eq!(load_file(&file, &defaults), (defaults.clone(), None), "la primera vez no avisa");
+        std::fs::write(&file, "\u{feff}{ \"port\": 2 }").unwrap();
+        assert_eq!(load_file(&file, &defaults), (json!({ "port": 2 }), None), "con BOM se lee igual");
+        for (broken, kept) in [("{ \"port\": 3,", "settings.json.roto"), ("", "settings.json.roto-2"), ("[]", "settings.json.roto-3")] {
+            std::fs::write(&file, broken).unwrap();
+            let (settings, warning) = load_file(&file, &defaults);
+            assert_eq!(settings, defaults);
+            assert!(warning.expect("avisa").contains(kept));
+            assert_eq!(std::fs::read_to_string(dir.join(kept)).unwrap(), broken);
+            assert!(!file.exists());
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

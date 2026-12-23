@@ -186,7 +186,7 @@ fn clock(seconds: i64) -> String {
 
 impl ChaosApp {
     fn new(spec: GameSpec, ctx: egui::Context) -> Self {
-        let saved = settings::load(spec.app_id, &default_settings(spec.game));
+        let (saved, warning) = settings::load(spec.app_id, &default_settings(spec.game));
         let engine = Chaos::new(saved, spec.game, spec.effects);
         let port = engine.port().to_string();
         let channels = PLATFORMS.iter().map(|p| (p.key(), engine.settings["channels"][p.key()].as_str().unwrap_or("").to_string())).collect::<BTreeMap<_, _>>();
@@ -204,10 +204,13 @@ impl ChaosApp {
             selected: BTreeSet::new(),
             sa: SaMod { info: None, chatroom: String::new(), drawing: BTreeMap::new(), status: None, confirm_fix: false },
             rdr2: Rdr2Mod { check: Rdr2Check::default(), bundle: bundled_rdr2_mod(), confirm_install: false, timer: true, status: None },
-            dirty: true,
+            dirty: false,
         };
         let count = lock(&app.service.engine).effects.len();
         app.service.log(true, format!("{} listo: {count} efectos.", app.spec.game.name()));
+        if let Some(warning) = warning {
+            app.service.log(false, warning);
+        }
         app.connect();
         app.check_updates();
         app.reload_mod_files();
@@ -596,6 +599,7 @@ impl ChaosApp {
                             } else {
                                 let unit = match key {
                                     "gift" => " subs",
+                                    "tiktok_gift" => " regalos",
                                     "bits" => " bits",
                                     "raid" => " personas",
                                     "resub" => " meses",
