@@ -24,13 +24,8 @@ pub const META_EFFECTS: [(&str, &str, &str); 5] = [
     ("meta_lightning", "Votación relámpago", "La próxima votación dura 10 segundos"),
     ("meta_triple", "Triple caos", "Salen tres efectos al azar en el momento"),
 ];
-pub const EVENT_TYPES: [(&str, &str); 7] = [("follow", "Follow"), ("sub", "Sub"), ("resub", "Resub"), ("gift", "Subs regaladas"), ("bits", "Bits"), ("donation", "Donación"), ("raid", "Raid")];
+pub const EVENT_TYPES: [(&str, &str); 8] = [("follow", "Follow"), ("sub", "Sub"), ("resub", "Resub"), ("gift", "Subs regaladas"), ("tiktok_gift", "Regalos de TikTok"), ("bits", "Bits"), ("donation", "Donación"), ("raid", "Raid")];
 pub const EVENT_ACTIONS: [(&str, &str); 5] = [("none", "Nada"), ("suave", "Efecto suave"), ("random", "Efecto al azar"), ("heavy", "Efecto heavy"), ("rapid_fire", "Fuego rápido")];
-pub const MOD_DRAWING_KEYS: [(&str, &str); 3] = [
-    ("DrawRemainingTimeBar", "Barra de tiempo arriba de todo"),
-    ("DrawVotesOnTop", "Votación arriba (abajo se pisa con los subtítulos)"),
-    ("RainbowColors", "Colores arcoíris"),
-];
 
 const VOTE_UNDETERMINED: i64 = -1;
 const LIGHTNING_SECONDS: i64 = 10;
@@ -38,6 +33,10 @@ const EMPTY_EFFECT_ID: &str = "effect__generic_empty";
 const EVENT_QUEUE_MAX: usize = 10;
 const MAX_CHATTERS: usize = 60;
 const RAPID_FIRE_COOLDOWN: i64 = 15;
+/// En modo de una fase, cuánto queda a la vista el ganador antes de la votación siguiente.
+const RESULT_SECONDS: i64 = 3;
+/// La versión de PROTOCOL.md (mod de RDR2) que entiende la app.
+const MOD_PROTOCOL: i64 = 1;
 
 const SA_RAPID_EXCLUDED: [&str; 10] = ["effect_freefall", "rotat", "size", "t_pose", "spawn", "vehicle", "teleport", "model", "cutscene", "weather"];
 const RDR2_RAPID_EXCLUDED: [&str; 24] = [
@@ -64,7 +63,7 @@ const CATEGORY_RULES: [(&str, &[&str]); 6] = [
 ];
 
 pub fn default_settings(game: Game) -> Value {
-    let types: serde_json::Map<String, Value> = [("follow", "none", 0), ("sub", "random", 0), ("resub", "random", 0), ("gift", "heavy", 5), ("bits", "random", 100), ("donation", "random", 0), ("raid", "rapid_fire", 5)]
+    let types: serde_json::Map<String, Value> = [("follow", "none", 0), ("sub", "random", 0), ("resub", "random", 0), ("gift", "heavy", 5), ("tiktok_gift", "heavy", 5), ("bits", "random", 100), ("donation", "random", 0), ("raid", "rapid_fire", 5)]
         .iter()
         .map(|(key, action, min)| (key.to_string(), json!({ "action": action, "min": min })))
         .collect();
@@ -325,7 +324,7 @@ impl Chaos {
     }
 
     pub fn port(&self) -> i64 {
-        self.settings["port"].as_i64().unwrap_or(self.game.default_port())
+        self.settings["port"].as_i64().filter(|p| (1025..=65535).contains(p)).unwrap_or(self.game.default_port())
     }
 
     pub fn running(&self) -> bool {
@@ -714,12 +713,10 @@ impl Chaos {
         }
         if self.phase == "voting" {
             self.finish_vote();
-            if self.settings["two_phase"].as_bool().unwrap_or(false) {
-                self.set_phase("cooldown", self.settings["interval"].as_i64().unwrap_or(30).max(5));
-                self.send_time();
-            } else {
-                self.start_round();
-            }
+            let two_phase = self.settings["two_phase"].as_bool().unwrap_or(false);
+            let wait = if two_phase { self.settings["interval"].as_i64().unwrap_or(30).max(5) } else { RESULT_SECONDS };
+            self.set_phase("cooldown", wait);
+            self.send_time();
         } else if self.phase == "cooldown" {
             self.start_round();
         }
@@ -773,8 +770,9 @@ impl Chaos {
             return;
         }
         if self.vote_source() == "mod" {
+            let durations: Vec<i64> = self.options.iter().map(|e| self.duration_ms(e)).collect();
             let duration = self.severity_seconds("normal") * 1000;
-            self.send(json!({ "type": "pick_winner", "data": { "duration": duration } }));
+            self.send(json!({ "type": "pick_winner", "data": { "duration": duration, "durations": durations } }));
             self.log(true, "Votación cerrada: el mod elige el ganador con los votos de Kick.");
             return;
         }
@@ -832,7 +830,9 @@ impl Chaos {
         if !self.running() || !cfg["enabled"].as_bool().unwrap_or(true) {
             return;
         }
-        let rule = &cfg["types"][alert.kind.as_str()];
+        // Un regalo de TikTok no es una sub regalada: tiene su propia regla y su mínimo
+        let kind = if alert.kind == "gift" && alert.platform == "tiktok" { "tiktok_gift" } else { alert.kind.as_str() };
+        let rule = &cfg["types"][kind];
         let action = rule["action"].as_str().unwrap_or("none").to_string();
         if action == "none" || (!alert.platform.is_empty() && !self.settings["platforms"][alert.platform.as_str()].as_bool().unwrap_or(true)) {
             return;
@@ -841,7 +841,7 @@ impl Chaos {
         if amount < rule["min"].as_f64().unwrap_or(0.0) {
             return;
         }
-        let name = EVENT_TYPES.iter().find(|(k, _)| *k == alert.kind).map_or(alert.kind.as_str(), |(_, n)| n).to_string();
+        let name = EVENT_TYPES.iter().find(|(k, _)| *k == kind).map_or(kind, |(_, n)| n).to_string();
         if self.events.len() >= EVENT_QUEUE_MAX {
             self.log(false, format!("Cola de eventos llena: se descartó el {name}."));
             return;
@@ -937,6 +937,9 @@ impl Chaos {
         let ids: HashSet<&str> = payload["effects"].as_array().into_iter().flatten().filter_map(|e| e["id"].as_str()).collect();
         self.mod_enabled = Some(payload["enabled"].as_bool().unwrap_or(false));
         self.log(true, format!("Mod {} conectado: {} efectos.", payload["version"].as_str().unwrap_or("?"), ids.len()));
+        if payload["protocol"].as_i64() != Some(MOD_PROTOCOL) {
+            self.log(false, "El mod del juego usa otra versión del protocolo y puede no andar bien: instalá el que viene con esta app.");
+        }
         let missing: Vec<String> = self.effects.iter().filter(|e| !ids.is_empty() && !ids.contains(e.id.as_str())).map(|e| e.name.clone()).collect();
         if !missing.is_empty() {
             let more = if missing.len() > 5 { "…" } else { "" };
@@ -973,6 +976,8 @@ pub mod link {
     use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
     const RETRY: Duration = Duration::from_secs(2);
+    /// Un puerto que acepta y no contesta no puede frenar los reintentos.
+    const CONNECT: Duration = if cfg!(test) { Duration::from_millis(300) } else { Duration::from_secs(5) };
 
     #[derive(Debug, Clone, PartialEq)]
     pub enum LinkEvent {
@@ -1051,7 +1056,7 @@ pub mod link {
         loop {
             tokio::select! {
                 _ = retry.tick(), if client.is_none() => {
-                    if let Ok((socket, _)) = tokio_tungstenite::connect_async(url.as_str()).await {
+                    if let Ok(Ok((socket, _))) = tokio::time::timeout(CONNECT, tokio_tungstenite::connect_async(url.as_str())).await {
                         client = Some(socket);
                         emit(LinkEvent::Connected(true));
                     }
@@ -1151,7 +1156,56 @@ mod tests {
         run(&mut e, 30);
         assert_eq!(e.last_effect, winner);
         assert_eq!(fired(&mut e)[0]["displayName"], winner.as_str());
-        assert_eq!(e.votes, [0, 0, 0]);
+        // El ganador queda marcado unos segundos antes de la votación siguiente
+        assert_eq!((e.phase.as_str(), e.votes), ("cooldown", [0, 2, 0]));
+        run(&mut e, RESULT_SECONDS as u32);
+        assert_eq!((e.phase.as_str(), e.votes), ("voting", [0, 0, 0]));
+    }
+
+    #[test]
+    fn el_ganador_no_se_pisa_en_una_fase() {
+        let mut e = engine();
+        e.start();
+        run(&mut e, 29);
+        e.take_outgoing();
+        run(&mut e, 1);
+        let votes: Vec<Value> = e.take_outgoing().into_iter().filter(|m| m["type"] == "votes").collect();
+        assert_eq!(votes.len(), 1);
+        assert!(votes[0]["data"]["pickedChoice"].as_i64().unwrap() > 0);
+    }
+
+    #[test]
+    fn un_puerto_imposible_vuelve_al_de_fabrica() {
+        let mut e = engine();
+        for (saved, expected) in [(70000, 42069), (-1, 42069), (80, 42069), (5000, 5000)] {
+            e.settings["port"] = json!(saved);
+            assert_eq!(e.port(), expected);
+        }
+    }
+
+    #[test]
+    fn los_regalos_de_tiktok_tienen_su_regla() {
+        let mut e = engine();
+        e.start();
+        e.settings["events"]["types"]["tiktok_gift"]["min"] = json!(1);
+        let gift = |platform| alert(AlertInput { kind: "gift", platform, username: "ana".into(), amount: Some(1.0), ..Default::default() });
+        e.handle_alert(&gift("twitch"));
+        assert_eq!(e.pending_events(), 0, "una sub regalada sigue con mínimo 5");
+        e.handle_alert(&gift("tiktok"));
+        assert_eq!(e.pending_events(), 1);
+    }
+
+    #[test]
+    fn avisa_si_el_mod_habla_otro_protocolo() {
+        let mut e = Chaos::new(default_settings(Game::Rdr2), Game::Rdr2, LIST);
+        e.start();
+        e.on_connection(true);
+        for (protocol, warns) in [(json!(1), false), (json!(2), true), (Value::Null, true)] {
+            e.take_logs();
+            e.on_game_message(&json!({ "type": "hello", "data": { "version": "x", "protocol": protocol, "enabled": true, "effects": [] } }));
+            assert_eq!(e.take_logs().iter().any(|(ok, line)| !ok && line.contains("protocolo")), warns);
+            assert_eq!(e.mod_enabled, Some(true));
+        }
     }
 
     #[test]
@@ -1232,5 +1286,29 @@ mod tests {
         assert!(sent.iter().any(|m| m["type"] == "time"));
         e.on_game_message(&json!({ "type": "request_viewer_name" }));
         assert_eq!(e.take_outgoing()[0]["data"]["name"], "Alguien del chat");
+    }
+}
+
+#[cfg(test)]
+mod link_tests {
+    use super::link::{connect, LinkEvent};
+    use std::time::Duration;
+    use tokio::sync::mpsc::unbounded_channel;
+
+    /// Un puerto ocupado por algo que no contesta no deja a la app esperando para siempre.
+    #[tokio::test]
+    async fn reintenta_si_el_juego_no_contesta() {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.expect("puerto libre");
+        let port = listener.local_addr().expect("dirección").port();
+        let (_send, outgoing) = unbounded_channel();
+        let (events, mut received) = unbounded_channel();
+        tokio::spawn(connect(port, outgoing, move |event| {
+            let _ = events.send(event);
+        }));
+        let (_mute, _) = listener.accept().await.expect("primer intento");
+        let (stream, _) = tokio::time::timeout(Duration::from_secs(5), listener.accept()).await.expect("segundo intento").expect("TCP");
+        let _game = tokio_tungstenite::accept_async(stream).await.expect("saludo");
+        let event = tokio::time::timeout(Duration::from_secs(5), received.recv()).await.expect("a tiempo");
+        assert_eq!(event, Some(LinkEvent::Connected(true)));
     }
 }
