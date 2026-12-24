@@ -4,8 +4,7 @@ Versión descrita: 0.1.0. Para instalar y usar la app está el [README](../READM
 acá está cómo funciona por dentro.
 
 El código del mod (`ChaosMod.asi`) vive en este mismo repositorio, en `mod/codigo/`. El binario incluido en `mod/`
-es la versión `1.3.1-hub` (commit `ef68731` en `mod/ORIGEN.txt`); en `mod/codigo/` ya están los cambios de la
-`1.3.2-hub`, pendientes de recompilar.
+es la versión `1.3.2-hub`, compilada desde el commit que figura en `mod/ORIGEN.txt`.
 
 ## 1. Qué resuelve
 
@@ -306,8 +305,7 @@ Reglas para no romperlo:
   siempre, así que una página web no puede controlar el juego (`mod/codigo/src/origin.h`). **No hay autenticación**:
   cualquier programa local puede conectarse y reemplazar a la app.
 - El mod borra `~`, `<` y `>` de los textos de efectos y opciones, porque el juego los interpreta como formato
-  (`mod/codigo/src/server.cpp`, `SanitizeText`). En `mod/codigo/` (`1.3.2-hub`) también se limpia `viewer_name`, pero el
-  `.asi` incluido (`1.3.1-hub`) todavía no tiene esa compilación.
+  (`mod/codigo/src/server.cpp`, `SanitizeText`). También limpia el nombre del espectador (`viewer_name`).
 - El enlace de descarga se arma con el nombre fijo del repo y no con lo que responda GitHub.
 - La app no guarda contraseñas ni tokens, y no hay telemetría en el código.
 - `chaos.log` guarda canales, opciones de cada ronda, eventos con nombre de usuario y errores. No registra los
@@ -410,8 +408,6 @@ La 0.1.0 todavía figura «sin publicar» en `CHANGELOG.md`.
 De funcionamiento:
 
 - No está verificado con qué versiones de RDR2 y de Script Hook anda esta edición del mod.
-- El `ChaosMod.asi` incluido en `mod/` es `1.3.1-hub`; los cambios de `1.3.2-hub` en `mod/codigo/` todavía requieren
-  recompilar el `.asi`.
 - Los votantes se distinguen por nombre visible. En YouTube, dos personas con el mismo nombre comparten el voto.
 - Un mensaje con bits en Twitch cuenta como evento, no como voto.
 - El mínimo de donación no convierte monedas (KICKs y Super Chats en distintas divisas comparten el mismo umbral).
