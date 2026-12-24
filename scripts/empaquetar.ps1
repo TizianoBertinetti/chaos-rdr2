@@ -1,5 +1,5 @@
 ﻿# Corre los tests, compila y arma dist\ChaosRDR2-<versión>.zip con su SHA-256.
-#   -Publicacion  falla si el mod no corresponde a un commit limpio del fork (la usa el workflow).
+#   -Publicacion  falla si el mod no corresponde a un commit limpio de mod\codigo (la usa el workflow).
 #   -Etiqueta     falla si no coincide con la versión del Cargo.toml.
 # Firma opcional: CHAOS_PFX (ruta a un .pfx fuera del repo) y CHAOS_PFX_PASSWORD.
 # Usa Windows PowerShell (powershell, no pwsh): avisos.ps1 depende de .NET Framework.
@@ -24,7 +24,7 @@ $origen = Get-Content mod\ORIGEN.txt -Raw -Encoding UTF8
 $hash = (Get-FileHash mod\ChaosMod.asi -Algorithm SHA256).Hash.ToLower()
 if ($origen -notmatch "sha256: $hash") { throw 'mod\ChaosMod.asi no coincide con mod\ORIGEN.txt: corré scripts\actualizar-mod.ps1.' }
 if ($origen -notmatch '(?m)^estado: limpio\r?$') {
-    $aviso = 'El mod se compiló con cambios sin commitear o sin pushear en el fork: el enlace al código fuente no sirve (GPL-3.0).'
+    $aviso = 'El mod se compiló con cambios sin commitear o sin pushear: el enlace al código fuente no sirve (GPL-3.0).'
     if ($Publicacion) { throw $aviso }
     Write-Warning "$aviso Este paquete NO se puede publicar."
 }

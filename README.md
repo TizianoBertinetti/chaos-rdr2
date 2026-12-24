@@ -124,7 +124,7 @@ Windows, Windows PowerShell 5.1 (`powershell`, no `pwsh`), [Rust](https://rustup
 ```powershell
 cargo test --workspace
 cargo build --release              # target\release\ChaosRDR2.exe
-.\scripts\actualizar-mod.ps1       # compila el mod desde el fork y lo deja en mod\
+.\scripts\actualizar-mod.ps1       # compila mod\codigo y deja el .asi en mod\
 .\scripts\empaquetar.ps1           # dist\ChaosRDR2-<versión>.zip + .sha256
 ```
 
@@ -137,6 +137,7 @@ La versión está solo en `Cargo.toml` (`[workspace.package]`). Subir una etique
 | `RDR2/` | Binario `ChaosRDR2`, `build.rs`, ícono y lista de efectos |
 | `core/` | Motor de votaciones, conectores de las 4 plataformas e interfaz `egui` |
 | `mod/` | El mod compilado, su configuración y licencias (ver `mod/ORIGEN.txt`) |
+| `mod/codigo/` | El código C++ del mod, fork de [clixff/ChaosModRDR](https://github.com/clixff/ChaosModRDR) (GPL-3.0) |
 
 Hay 71 tests unitarios que no usan red ni el juego (votos, rondas, metaefectos, ajustes, instalación del mod y
 conectores con respuestas armadas a mano). La CI corre `clippy`, los tests y la compilación de release en cada
@@ -176,5 +177,5 @@ del juego y lo que diga `chaos.log` (revisalo antes: tiene nombres de usuario).
 ## Licencia
 
 App: [MIT](LICENSE) © Tiziano Bertinetti. Mod: GPL-3.0, código en
-[TizianoBertinetti/ChaosModRDR](https://github.com/TizianoBertinetti/ChaosModRDR). Resto en
+[`mod/codigo/`](mod/codigo/). Resto en
 [THIRD-PARTY.md](THIRD-PARTY.md).

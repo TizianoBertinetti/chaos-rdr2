@@ -1041,7 +1041,7 @@ impl ChaosApp {
                     self.rdr2.status = Some(if saved { (true, "Guardado. En el juego, apretá F7 dos veces para que lo lea.".to_string()) } else { (false, "No se pudo guardar el archivo.".to_string()) });
                 }
             }
-            note(ui, "Hace falta Script Hook RDR2 (dev-c.com/rdr2/scripthookrdr2): copiá ScriptHookRDR2.dll y dinput8.dll a la carpeta del juego. El mod es ChaosMod.asi (edición modificada, código en github.com/TizianoBertinetti/ChaosModRDR) con su carpeta ChaosMod/.");
+            note(ui, "Hace falta Script Hook RDR2 (dev-c.com/rdr2/scripthookrdr2): copiá ScriptHookRDR2.dll y dinput8.dll a la carpeta del juego. El mod es ChaosMod.asi (edición modificada, código en github.com/TizianoBertinetti/chaos-rdr2) con su carpeta ChaosMod/.");
             note(ui, "Solo anda en el modo historia. Usá una partida aparte: hay efectos que sacan armas, plata u honor.");
         });
         tour::mark(ui.ctx(), Target::Mod, place);

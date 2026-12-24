@@ -10,7 +10,7 @@ YouTube y TikTok. *Modified GPL-3.0 version of clixff/ChaosModRDR, documented in
 > **Versión modificada** de [clixff/ChaosModRDR](https://github.com/clixff/ChaosModRDR), bajo GPL-3.0
 > como el original. No es la versión de clixff: no abras pedidos de ayuda sobre esta edición en su repo.
 >
-> Cambios de Tiziano Bertinetti (rama `streamer-hub`):
+> Cambios de Tiziano Bertinetti:
 > - noviembre de 2026: el mod lo controla una app local por WebSocket en lugar de la integración con
 >   Twitch (protocolo en [`PROTOCOL.md`](PROTOCOL.md)); efectos nuevos de jugador, peatones y varios,
 >   opciones de configuración nuevas y scripts en `tools/`;
@@ -42,9 +42,10 @@ No bajes el mod desde las releases del original: esa versión no abre la conexi�
 2. Conseguí esta edición del mod:
    - con **ChaosRDR2**, el zip de [sus releases](https://github.com/TizianoBertinetti/chaos-rdr2/releases)
      ya trae el mod, y la pestaña Juego lo copia por vos;
-   - **[Streamer Hub](https://github.com/TizianoBertinetti/streamer-hub)** todavía instala desde la
-     app la versión anterior (1.3.0-hub), **sin** el rechazo de conexiones web de la sección
-     Seguridad. Para tener esta, usá el `.asi` de ChaosRDR2 o compilalo.
+   - **[Streamer Hub](https://github.com/TizianoBertinetti/streamer-hub)** trae el mismo `.asi` y lo
+     instala desde la app.
+
+   Los dos traen la 1.3.1-hub; la 1.3.2-hub por ahora hay que compilarla.
 3. A mano: copiá `ChaosMod.asi` y la carpeta `ChaosMod/` a la carpeta del juego.
 
 La compatibilidad con la versión actual del juego no está verificada. El original declara haber sido
@@ -78,18 +79,19 @@ PC sí puede conectarse.
 
 ## Compilar
 
-Visual Studio Build Tools 2022 (v143) y el SDK de Script Hook RDR2 en `../_sdk/rdr2_sdk`
+Visual Studio Build Tools 2022 (v143) y el SDK de Script Hook RDR2 en `mod/_sdk/rdr2_sdk`
 (se baja de dev-c.com; no se redistribuye):
 
 ```
 git submodule update --init
+cd mod\codigo
 MSBuild ChaosMod.vcxproj /p:Configuration=Release /p:Platform=x64
 tools\test_origin.cmd
 ```
 
 ## Problemas y sugerencias
 
-[Issues de este fork](https://github.com/TizianoBertinetti/ChaosModRDR/issues).
+[Issues de Chaos RDR2](https://github.com/TizianoBertinetti/chaos-rdr2/issues).
 
 ## Licencia y créditos
 

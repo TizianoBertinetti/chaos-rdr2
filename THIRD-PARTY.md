@@ -1,11 +1,11 @@
 # Avisos de terceros
 
-La licencia MIT de este repositorio cubre la app (`core/`, `RDR2/`, `scripts/`). Lo siguiente tiene
+La licencia MIT de este repositorio cubre la app (`core/`, `RDR2/`, `scripts/`), no `mod/`. Lo siguiente tiene
 su propia licencia. En el zip de la release los textos completos están en `licencias/`.
 
 | Componente | Licencia | Dónde va |
 |---|---|---|
-| `ChaosMod.asi`, edición de [ChaosModRDR](https://github.com/clixff/ChaosModRDR) de clixff | GPL-3.0 (código exacto en [`mod/ORIGEN.txt`](mod/ORIGEN.txt); en el zip, `licencias/ORIGEN.txt`) | Archivo aparte, se comunica con la app por WebSocket |
+| `ChaosMod.asi`, edición de [ChaosModRDR](https://github.com/clixff/ChaosModRDR) de clixff | GPL-3.0 (código en [`mod/codigo/`](mod/codigo/); versión exacta en [`mod/ORIGEN.txt`](mod/ORIGEN.txt); en el zip, `licencias/ORIGEN.txt`) | Archivo aparte, se comunica con la app por WebSocket |
 | [Asio](https://github.com/chriskohlhoff/asio) | Boost 1.0 | Dentro del `.asi` |
 | [WebSocket++](https://github.com/zaphoyd/websocketpp) | BSD de 3 cláusulas | Dentro del `.asi` |
 | [RapidJSON](https://github.com/Tencent/rapidjson) | MIT | Dentro del `.asi` |
