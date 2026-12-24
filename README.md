@@ -1,181 +1,110 @@
-<img src="RDR2/assets/icon.png" alt="Logo de Chaos RDR2" width="88">
+<img src="RDR2/assets/icon.png" alt="" width="72">
 
 # Chaos RDR2
 
+![Windows](https://img.shields.io/badge/Windows-10%2F11-0078D6?logo=windows&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-egui-B7410E?logo=rust&logoColor=white)
-![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue)
+![Licencia: MIT y GPL-3.0](https://img.shields.io/badge/licencia-MIT%20%2B%20GPL--3.0-blue)
 
-El chat de Kick, Twitch, YouTube y TikTok vota efectos en **Red Dead Redemption 2** en tiempo real: cada ronda
-hay tres opciones, la gente escribe `1`, `2` o `3` y el ganador se aplica en el juego.
+**El chat de Kick, Twitch, YouTube y TikTok vota qué le pasa a quien juega Red Dead Redemption 2.** La gente escribe `1`, `2` o `3`, y el efecto ganador se aplica en la partida.
 
-Son dos piezas: la app para Windows (`ChaosRDR2.exe`), que lee el chat, cuenta los votos y decide el efecto, y un
-mod (`ChaosMod.asi`) que corre dentro del juego, ejecuta lo que la app le pide y dibuja la votación. No hace
-falta Streamer Hub.
+[Versiones](https://github.com/TizianoBertinetti/chaos-rdr2/releases) · [Documentación técnica](docs/TECNICA.md) · [Cambios](CHANGELOG.md) · [Reportar un problema](https://github.com/TizianoBertinetti/chaos-rdr2/issues)
 
 ![Ventana principal de Chaos RDR2](docs/capturas/app.png)
 
 > [!WARNING]
-> **Solo modo historia.** No lo uses en Red Dead Online. Antes de entrar al multijugador sacá
-> `dinput8.dll` de la carpeta del juego. Usá una partida aparte: hay efectos que sacan armas, plata
-> u honor.
+> Es una **beta** (0.1.0) y es **solo para el modo historia**. No lo uses en Red Dead Online: antes de entrar, sacá `dinput8.dll` de la carpeta del juego. Usá una partida aparte, porque hay efectos que sacan armas, plata u honor.
+
+## Por qué existe
+
+En un directo el chat mira. Acá juega: decide qué te pasa en medio de una misión, y vos tenés que arreglártelas. Y si transmitís en más de un lado, votan todos juntos, porque lee las cuatro plataformas a la vez.
 
 ## Qué hace
 
-- **195 efectos** con gravedad (suave, normal, fuerte, extremo) y frecuencia (común, raro, muy raro). Cada uno se
-  puede apagar o reconfigurar desde la pestaña Efectos.
-- **Rondas de votación** de 30 segundos por defecto, o en dos fases (votar y después esperar). El más votado gana,
-  o se sortea con chances proporcionales a los votos. Si nadie vota, sale uno al azar.
-- **Metaefectos**: en el 15 % de las rondas una opción cambia las reglas (votos ocultos, gana el menos votado,
-  doble caos, votación relámpago o triple caos).
-- **Eventos del stream** (follows, subs, regalos, bits, donaciones, raids) que disparan un efecto o el **fuego
-  rápido**: un efecto cada medio segundo durante 15 segundos.
-- Lee el chat público de cada plataforma, sin iniciar sesión.
+- **El chat vota entre tres efectos** en cada ronda, con un voto por persona. Alcanza con escribir tu canal: no pide iniciar sesión.
+- **195 efectos.** Apagás los que no querés y decidís qué tan graves son y qué tan seguido salen.
+- **Gana el más votado, o lo sorteás** dándole más chances al que tiene más votos, para que nunca esté todo dicho.
+- **Rondas que cambian las reglas,** para que no se vuelva previsible: votos ocultos, gana el menos votado, doble o triple caos.
+- **Follows, subs, regalos, bits, donaciones y raids** disparan un efecto, o una ráfaga de uno cada medio segundo.
 
-## Requisitos
+Son dos programas: la app cuenta los votos y un mod aplica los efectos en el juego. El mod es una edición propia de [ChaosModRDR](https://github.com/clixff/ChaosModRDR), de clixff; el original no se conecta con la app.
 
-- Windows 10 u 11 de 64 bits.
-- Red Dead Redemption 2 para PC.
-- [Script Hook RDR2](http://www.dev-c.com/rdr2/scripthookrdr2/) (no viene incluido).
+## Instalar
 
-## Descargar e instalar
+Necesitás Windows 10 u 11 de 64 bits, Red Dead Redemption 2 para PC y [Script Hook RDR2](http://www.dev-c.com/rdr2/scripthookrdr2/), que no viene incluido.
 
-La versión 0.1.0 todavía no está publicada. Cuando salga va a estar en
-[Releases](https://github.com/TizianoBertinetti/chaos-rdr2/releases) como `ChaosRDR2-<versión>.zip`, con su
-`.sha256` para comprobar la descarga (`Get-FileHash`). Mientras tanto, el zip se arma como se explica en
-[Compilar y probar](#compilar-y-probar).
+**Todavía no hay una versión publicada.** Cuando salga va a estar en [Releases](https://github.com/TizianoBertinetti/chaos-rdr2/releases); hasta entonces hay que [compilarla](#compilar).
 
-1. Extraé el zip entero en una carpeta tuya.
-2. Bajá Script Hook RDR2 del sitio oficial y copiá `ScriptHookRDR2.dll` y `dinput8.dll` a la carpeta
-   del juego (donde está `RDR2.exe`).
-3. Abrí `ChaosRDR2.exe`. Todavía no está firmado: si aparece «Windows protegió su PC», tocá
-   «Más información» → «Ejecutar de todas formas», solo si bajaste el zip de la página oficial de releases.
-   Algún antivirus puede desconfiar de los `.asi` y de `dinput8.dll`.
-4. En la pestaña **Juego**, elegí la carpeta del juego y tocá **Copiar el mod a la carpeta del
-   juego**. Antes de pisar un archivo distinto lo guarda con `.original`. También podés copiar a mano
-   `ChaosMod.asi` y la carpeta `ChaosMod/`.
+1. Bajá `ChaosRDR2-<versión>.zip` y extraelo entero. Para comprobar que es el original, abrí PowerShell en esa carpeta, escribí `Get-FileHash .\ChaosRDR2-<versión>.zip` y compará el resultado con el archivo `.sha256`.
+2. Del zip de Script Hook, copiá `ScriptHookRDR2.dll` y `dinput8.dll` a la carpeta del juego (donde está `RDR2.exe`). Algún antivirus puede desconfiar de estos archivos.
+3. Abrí `ChaosRDR2.exe`. Windows puede mostrar «Windows protegió su PC» porque el programa todavía no tiene firma digital. Si lo bajaste de acá, tocá **Más información → Ejecutar de todas formas**.
+4. La visita guiada te muestra cómo copiar el mod al juego, cargar tus canales e iniciar la votación.
 
-No uses el mod de las releases de clixff: no abre la conexión con la app.
-
-## Primer uso
-
-La primera vez, una visita guiada señala en la ventana qué tocar y avanza sola a medida que lo hacés. Se puede saltar y repetir desde Juego → Acerca de.
-
-1. En **Chat**, escribí el canal de cada plataforma y tocá «Guardar y conectar». Se lee el chat
-   público sin iniciar sesión.
-2. Tocá **Iniciar Chaos** y abrí el juego. El chat vota escribiendo `1`, `2` o `3` (también `#2` u `opción 3`).
-   Un voto por persona y por ronda; vale el primero.
-3. En **Reglas** y **Efectos** ajustás tiempos, metaefectos, eventos del stream y qué puede salir.
-
-### Problemas comunes
+<details>
+<summary><b>Si algo no anda</b></summary>
 
 | Qué pasa | Qué revisar |
 |---|---|
-| Queda en «Esperando al juego» | El juego tiene que estar en modo historia, ya cargado. La pestaña Juego dice qué falta. El puerto de la app y `port` de `ChaosMod/config.json` tienen que coincidir. |
-| El mod no carga | Script Hook RDR2 tiene que ser compatible con tu versión del juego: después de una actualización de RDR2 puede tardar en salir la nueva. |
-| «Mod apagado (F7)» | Apretá F7 en el juego. |
-| El juego quedó trabado | F12 mata al personaje. |
-| No copia el mod | Cerrá el juego. Si está en `Archivos de programa`, puede pedir permisos: copialo a mano. |
+| Queda en «Esperando al juego» | Cargá una partida del modo historia. La pestaña Juego dice qué falta |
+| El mod no carga | Script Hook tiene que ser compatible con tu versión del juego: después de una actualización puede tardar en salir la nueva |
+| «Mod apagado (F7)» | Apretá F7 en el juego |
+| El juego quedó trabado | F12 mata al personaje |
+| No copia el mod | Cerrá el juego. Si está en `Archivos de programa`, copialo a mano |
 
-### Desinstalar
+Para reportar un problema, adjuntá `%APPDATA%\Chaos RDR2\chaos.log` y la versión del juego. Revisalo antes: tiene nombres de usuarios.
 
-Cerrá el juego y la app. En la carpeta del juego:
+</details>
 
-1. Los archivos terminados en `.original` son lo que había antes de copiar el mod. El de la
-   configuración está **adentro** de `ChaosMod/` (`config.json.original`): si lo querés conservar,
-   copialo afuera antes de borrar. Los numerados (`.original-2`, `-3`…) son copias posteriores; el
-   que no tiene número es el más viejo.
+<details>
+<summary><b>Desinstalar</b></summary>
+
+Con el juego y la app cerrados, en la carpeta del juego:
+
+1. Si querés recuperar un mod anterior, copiá afuera los archivos terminados en `.original`. Uno está **adentro** de `ChaosMod/`. Si hay varios numerados, el que no tiene número es el más viejo.
 2. Borrá `ChaosMod.asi` y la carpeta `ChaosMod/`.
-3. Para volver al mod anterior: renombrá `ChaosMod.asi.original` a `ChaosMod.asi`, creá `ChaosMod/`,
-   poné ahí el `config.json.original` y renombralo a `config.json`.
+3. Para volver al anterior, devolvé cada `.original` a su lugar y sacale esa terminación.
 4. Si no usás otros mods, borrá `dinput8.dll` y `ScriptHookRDR2.dll`.
 
-Los ajustes y el registro de la app están en `%APPDATA%\Chaos RDR2`.
+Los ajustes de la app están en `%APPDATA%\Chaos RDR2`.
 
-## Cómo funciona por dentro
+</details>
+
+## Límites conocidos
+
+- **No está verificado con qué versiones del juego y de Script Hook funciona.** El mod original declaraba la 1.0.1311.23 y la 1.0.1436.28.
+- No usa APIs oficiales: si una plataforma cambia, ese chat puede dejar de leerse.
+- En YouTube, dos personas con el mismo nombre comparten el voto.
+- El impacto en los FPS del juego no está medido.
+
+## Cómo funciona
 
 ```mermaid
 flowchart LR
-    CHAT["Chat público (Kick, Twitch, YouTube, TikTok)"] -->|"Mensajes y eventos"| ENG["ChaosRDR2.exe (motor de votación)"]
-    ENG <-->|"WebSocket local :9149"| MOD["ChaosMod.asi (fork GPL-3.0)"]
+    CHAT["Chat público de las 4 plataformas"] --> APP["App en Rust: votos y rondas"]
+    APP <-->|"WebSocket local"| MOD["Mod en C++: aplica y dibuja"]
     MOD -->|"Script Hook RDR2"| GAME["Red Dead Redemption 2"]
 ```
 
-Cada plataforma tiene su conector. Todos mandan los mensajes a un canal interno y el motor los procesa en un hilo
-propio, aparte de la ventana (`egui`), cada 250 ms. El motor no abre ninguna conexión: deja mensajes en una cola y
-el bucle los pasa al juego por un WebSocket en `127.0.0.1:9149`, donde **el mod es el servidor y la app el
-cliente**. Si el juego está cerrado, la app reintenta cada 2 segundos.
+- **Las reglas viven en la app y el mod solo ejecuta.** Así las votaciones se prueban sin abrir el juego. A cambio, sin la app no hay votos.
+- **Chat público, sin cuentas.** Alcanza con escribir el canal y no se guardan claves. A cambio, solo llegan los eventos que se ven en público.
+- **Solo escucha en tu PC y rechaza páginas web.** A cambio, no hay clave: otro programa de la misma PC podría hacerse pasar por la app.
 
-Decisiones técnicas:
+El protocolo, el armado del paquete y el resto de las decisiones están en la [documentación técnica](docs/TECNICA.md).
 
-- **Las reglas viven en la app y el mod solo ejecuta.** Así el motor se prueba sin el juego y las cuatro
-  plataformas están en un solo lugar. Costo: sin la app no hay votos del chat.
-- **Un fork del mod con WebSocket, en un archivo aparte.** La app puede ser MIT y el mod GPL-3.0. Costo: hay que
-  mantener el fork, y app y mod tienen que coincidir (la pestaña Juego los compara).
-- **Chat público sin cuentas.** Alcanza con escribir el canal y no se guardan tokens. Costo: no son APIs
-  oficiales para este uso, pueden cambiar sin aviso y solo llegan los eventos visibles en público.
-- **El motor no toca la red ni el reloj.** Deja órdenes en colas y los tests llaman a `tick` a mano. Costo: el
-  bucle, la ventana y la conexión real con el juego no tienen tests.
+## Compilar
 
-## Compilar y probar
-
-Windows, Windows PowerShell 5.1 (`powershell`, no `pwsh`), [Rust](https://rustup.rs) estable y las Build Tools de Visual Studio con el SDK de Windows
-(para compilar el ícono y la versión).
+Con [Rust](https://rustup.rs) estable y las Build Tools de Visual Studio, desde Windows PowerShell:
 
 ```powershell
-cargo test --workspace
-cargo build --release              # target\release\ChaosRDR2.exe
-.\scripts\actualizar-mod.ps1       # compila mod\codigo y deja el .asi en mod\
-.\scripts\empaquetar.ps1           # dist\ChaosRDR2-<versión>.zip + .sha256
+cargo build --release
+cargo test --workspace             # 75 pruebas
+.\scripts\empaquetar.ps1           # arma el zip con el mod ya compilado
 ```
 
-La versión está solo en `Cargo.toml` (`[workspace.package]`). Subir una etiqueta `vX.Y.Z` corre
-`.github/workflows/release.yml`, que deja la release en borrador. Firma opcional con los secretos
-`CHAOS_PFX_BASE64` y `CHAOS_PFX_PASSWORD`.
+El código del mod está en [`mod/codigo/`](mod/codigo/). Las pruebas no cubren la ventana ni la conexión real con el juego.
 
-| Carpeta | Contenido |
-|---|---|
-| `RDR2/` | Binario `ChaosRDR2`, `build.rs`, ícono y lista de efectos |
-| `core/` | Motor de votaciones, conectores de las 4 plataformas e interfaz `egui` |
-| `mod/` | El mod compilado, su configuración y licencias (ver `mod/ORIGEN.txt`) |
-| `mod/codigo/` | El código C++ del mod, fork de [clixff/ChaosModRDR](https://github.com/clixff/ChaosModRDR) (GPL-3.0) |
+## Privacidad y licencia
 
-Hay 75 tests unitarios que no usan red ni el juego (votos, rondas, metaefectos, ajustes, instalación del mod y
-conectores con respuestas armadas a mano). La CI corre `clippy`, los tests y la compilación de release en cada
-push a `main` y en cada pull request.
+Sin cuentas ni telemetría. La app se conecta a las plataformas de los canales que cargues, a `api.eulerstream.com` para leer TikTok y a GitHub para avisar si hay una versión nueva (se apaga en la pestaña Juego).
 
-## Limitaciones
-
-- **No está verificado con qué versiones de RDR2 y de Script Hook funciona** esta edición del mod.
-  El mod original declaraba las versiones 1.0.1311.23 y 1.0.1436.28.
-- Las conexiones con las plataformas no son APIs oficiales para este uso y pueden dejar de andar
-  sin aviso. TikTok depende de un servicio de terceros, `api.eulerstream.com`, para firmar la
-  conexión (tiene sus propios límites); YouTube lee la página del directo.
-- Los votantes se distinguen por nombre visible: en YouTube, dos personas con el mismo nombre comparten el voto.
-- Un mensaje con bits en Twitch cuenta como evento, no como voto.
-- El mod no pide autenticación: cualquier programa de tu PC puede conectarse al puerto local y reemplazar a la
-  app. Lo que sí rechaza son las páginas web.
-- No hay mediciones de consumo ni de impacto en los FPS del juego.
-- La interfaz, el bucle del motor y la conexión real con el juego no tienen tests.
-
-## Datos y privacidad
-
-- Ajustes en `%APPDATA%\Chaos RDR2\settings.json`.
-- Registro en `%APPDATA%\Chaos RDR2\chaos.log` (hasta 1 MB, más uno anterior): guarda canales,
-  eventos con nombre de usuario y errores. No guarda los mensajes del chat; de un evento de Kick que la app no reconoce anota solo el nombre.
-- Se conecta a Kick, Twitch, YouTube y TikTok solo para los canales que cargues. TikTok pasa además
-  por `api.eulerstream.com`, que recibe el identificador de la sala del directo.
-- El aviso de versión nueva consulta la última release en GitHub al abrir, sin mandar datos tuyos.
-  Se apaga en la pestaña Juego. No se actualiza sola.
-- El juego y la app se comunican por `127.0.0.1`; el mod rechaza conexiones de páginas web.
-- No tiene telemetría ni cuentas.
-
-## Reportar un problema
-
-Abrí un [issue](https://github.com/TizianoBertinetti/chaos-rdr2/issues) con la versión de la app, la
-del juego y lo que diga `chaos.log` (revisalo antes: tiene nombres de usuario).
-
-## Licencia
-
-App: [MIT](LICENSE) © Tiziano Bertinetti. Mod: GPL-3.0, código en
-[`mod/codigo/`](mod/codigo/). Resto en
-[THIRD-PARTY.md](THIRD-PARTY.md).
+La app es [MIT](LICENSE) © Tiziano Bertinetti y el mod es GPL-3.0, basado en el trabajo de clixff. El detalle está en [THIRD-PARTY.md](THIRD-PARTY.md). Sin relación con Rockstar Games, Take-Two ni las plataformas.
