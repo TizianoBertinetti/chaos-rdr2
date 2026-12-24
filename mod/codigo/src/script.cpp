@@ -11,7 +11,7 @@ ChaosMod* ChaosMod::Singleton = nullptr;
 std::mutex ChaosMod::globalMutex = std::mutex();
 uint32_t ChaosMod::LastTick = 0;
 uint64_t ChaosMod::ThreadID = 0;
-Ped ChaosMod::PLAYER_PED = 0;
+WebSocketServer* ChaosMod::wsServer = nullptr;
 HMODULE ChaosMod::hInstance = 0;
 
 std::set<Ped> ChaosMod::pedsSet = std::set<Ped>();
@@ -23,7 +23,6 @@ Hash ChaosMod::PlayerSkin2 = 0;
 
 uint32_t ChaosMod::_DeltaTime = 0;
 float ChaosMod::_DeltaTimeSeconds = 0.0f;
-std::string ChaosMod::logString = "";
 
 ChaosMod::ChaosMod()
 {
@@ -47,8 +46,12 @@ void ChaosMod::ScriptMain()
 {
 	srand(GetTickCount());
 
-	/** Create mod instance and activate it */
-	ChaosMod::Singleton = new ChaosMod();
+	/** Create mod instance and activate it. The server thread may already be using the previous one */
+	auto* instance = new ChaosMod();
+
+	ChaosMod::globalMutex.lock();
+	ChaosMod::Singleton = instance;
+	ChaosMod::globalMutex.unlock();
 
 	ChaosMod::Get()->Main();
 }
@@ -94,14 +97,13 @@ void ChaosMod::OnKeyboardMessage(DWORD key, WORD repeats, BYTE scanCode, BOOL is
 
 void ChaosMod::ToggleModStatus()
 {
-	ChaosMod::globalMutex.lock();
-
 	bEnabled = !bEnabled;
-
 
 	if (bEnabled)
 	{
 		config.Read();
+
+		SyncServer();
 
 		ResetEffectsTimeout();
 
@@ -131,7 +133,10 @@ void ChaosMod::ToggleModStatus()
 
 		appDisplayEffects.clear();
 		instantHideTimes.clear();
+
+		ChaosMod::globalMutex.lock();
 		appEffectQueue.clear();
+		ChaosMod::globalMutex.unlock();
 
 		bAppSession = false;
 
@@ -178,8 +183,6 @@ void ChaosMod::ToggleModStatus()
 	oldEffects.clear();
 
 	activeMeta = nullptr;
-
-	ChaosMod::globalMutex.unlock();
 }
 
 void ChaosMod::ActivateEffect(Effect* effect)
@@ -211,23 +214,12 @@ void ChaosMod::ActivateEffect(Effect* effect)
 
 void ChaosMod::StopServer()
 {
-	auto* mod = ChaosMod::Get();
-
-	if (mod)
+	if (wsServer)
 	{
-		ChaosMod::LogToFile("Stopping WebSockets server (F11)");
+		ChaosMod::LogToFile("Stopping WebSockets server");
 
-		ChaosMod::globalMutex.lock();
-
-		if (mod->wsServer)
-		{
-			MessageBeep(MB_OK);
-			mod->wsServer->Stop();
-			delete mod->wsServer;
-			mod->wsServer = nullptr;
-		}
-
-		ChaosMod::globalMutex.unlock();
+		delete wsServer;
+		wsServer = nullptr;
 	}
 }
 
@@ -237,11 +229,7 @@ void ChaosMod::Main()
 	InitWeatherHashes();
 	InitEffects();
 
-	ChaosMod::globalMutex.lock();
-
 	ChaosMod::LastTick = GetTickCount();
-
-	ChaosMod::globalMutex.unlock();
 
 	ChaosMod::ThreadID = GetCurrentThreadId();
 
@@ -254,10 +242,7 @@ void ChaosMod::Main()
 
 	LogToFile(logStr.c_str());
 
-	if (config.bServer)
-	{
-		StartWSServer();
-	}
+	SyncServer();
 
 	while (true)
 	{
@@ -275,17 +260,12 @@ void ChaosMod::Update()
 		RenderNotification2();
 	}
 
-	ChaosMod::globalMutex.lock();
-
 	uint32_t thisTick = GetTickCount();
 
 	ChaosMod::_DeltaTime = thisTick - ChaosMod::LastTick;
 	ChaosMod::_DeltaTimeSeconds = float(float(ChaosMod::_DeltaTime) / 1000.0f);
 
 	ChaosMod::LastTick = thisTick;
-	ChaosMod::PLAYER_PED = PLAYER::PLAYER_PED_ID();
-
-	ChaosMod::globalMutex.unlock();
 
 	UpdateAppConnection();
 
@@ -526,6 +506,7 @@ void ChaosMod::InputTick()
 		}
 	}
 
+#ifdef _DEBUG
 	/** 
 	 * For unknown reason, in debug mode mod breaks when trying to disable it with Ctrl+R if websocketpp loop is active
 	 * So you need to press F11 first to stop the websocket server and terminate its thread
@@ -534,6 +515,7 @@ void ChaosMod::InputTick()
 	{
 		ChaosMod::StopServer();
 	}
+#endif
 }
 
 void ChaosMod::DrawUI()
@@ -1197,17 +1179,26 @@ void ChaosMod::ResetPlayerSkin()
 	Singleton->RestorePlayerAttributes();
 }
 
-void ChaosMod::StartWSServer()
+void ChaosMod::SyncServer()
 {
+	if (wsServer && (!config.bServer || wsServer->GetPort() != config.port || !wsServer->IsListening()))
+	{
+		StopServer();
+	}
+
+	if (wsServer || !config.bServer)
+	{
+		return;
+	}
+
 	wsServer = new WebSocketServer();
-	wsServer->Init(config.port);
 
-	LogToFile("Creating WebSockets thread..");
-
-	WebSocketServer* server = wsServer;
-	wsThread = std::thread([server] { server->Run(); });
-
-	wsThread.detach();
+	if (!wsServer->Start(uint16_t(config.port)))
+	{
+		std::string text = "~q~El puerto " + std::to_string(config.port) + " est\xC3\xA1 ocupado: cerr\xC3\xA1 lo que lo usa y apret\xC3\xA1 F7 dos veces";
+		ShowNotification2("~COLOR_PLAYER_STATUS_NEGATIVE~Chaos Mod", text.c_str(), 8000,
+			"scoretimer_textures", "scoretimer_generic_cross", LinearColor(204, 0, 0, 255));
+	}
 }
 
 std::vector<Effect*> ChaosMod::GenerateEffectsWithChances(uint32_t maxEffects)
@@ -1288,18 +1279,13 @@ void ChaosMod::LogToFile(const char* str)
 		return;
 	}
 
-	ChaosMod::globalMutex.lock();
+	static std::mutex logMutex;
+	std::lock_guard<std::mutex> lock(logMutex);
 
-	static auto logFilePath = std::filesystem::current_path() / L"ChaosMod" / L"chaos.log";
+	/** A new file every time the game starts */
+	static std::ofstream outFile(Config::GetFilePath().replace_filename(L"chaos.log"));
 
-	ChaosMod::logString += str;
-	ChaosMod::logString += "\n";
-
-	std::ofstream outFile(logFilePath);
-	outFile << logString;
-	outFile.close();
-
-	ChaosMod::globalMutex.unlock();
+	outFile << str << std::endl;
 }
 
 void ChaosMod::ResetMetaTimer()

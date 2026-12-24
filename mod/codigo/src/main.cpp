@@ -13,14 +13,11 @@ BOOL APIENTRY DllMain(HMODULE hInstance, DWORD reason, LPVOID lpReserved)
 		break;
 	case DLL_PROCESS_DETACH:
 
-		if (ChaosMod::Singleton)
+		/** lpReserved: the game is closing and Windows already ended the server thread */
+		if (!lpReserved && ChaosMod::wsServer)
 		{
-			if (ChaosMod::Singleton->wsServer)
-			{
-				ChaosMod::Singleton->wsServer->Stop();
-			}
+			ChaosMod::wsServer->StopFromDllMain();
 		}
-
 
 		scriptUnregister(hInstance);
 		keyboardHandlerUnregister(ChaosMod::OnKeyboardMessage);

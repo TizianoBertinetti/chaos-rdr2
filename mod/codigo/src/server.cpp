@@ -4,13 +4,10 @@
 #include <main.h>
 #include <algorithm>
 
-WebSocketServer::WebSocketServer()
+bool WebSocketServer::Start(uint16_t _port)
 {
+	port = _port;
 
-}
-
-void WebSocketServer::Init(int32_t port)
-{
 	/** Runs before the open handler: a rejected page never replaces the app */
 	instance.set_validate_handler([this](websocketpp::connection_hdl hdl) {
 		bool bAllowed = IsAllowedClient(instance, hdl);
@@ -28,11 +25,11 @@ void WebSocketServer::Init(int32_t port)
 	instance.set_access_channels(websocketpp::log::alevel::none);
 	instance.set_error_channels(websocketpp::log::elevel::none);
 
-	instance.init_asio();
-	instance.set_reuse_addr(true);
-
 	try
 	{
+		instance.init_asio();
+		/** On Windows, address reuse lets two programs share the port: a busy one has to fail */
+		instance.set_reuse_addr(false);
 		instance.listen("127.0.0.1", std::to_string(port));
 		instance.start_accept();
 	}
@@ -40,55 +37,21 @@ void WebSocketServer::Init(int32_t port)
 	{
 		std::string logStr = "Could not listen on port " + std::to_string(port);
 		ChaosMod::LogToFile(logStr.c_str());
+		return false;
 	}
+
+	bStarted = true;
+	thread = std::thread([this] { Run(); });
+
+	return true;
 }
 
 void WebSocketServer::Run()
 {
 	ChaosMod::LogToFile("Started WebSockets thread & server");
 
-	bStarted = true;
-	bool bJoinThread = false;
-	while (true)
+	while (bStarted)
 	{
-		ChaosMod::globalMutex.lock();
-
-		uint32_t lastTick = ChaosMod::LastTick;
-
-		if (GetTickCount() > lastTick + 5000)
-		{
-			bool bGamePaused = UI::IS_PAUSE_MENU_ACTIVE();
-			Ped ped = PLAYER::PLAYER_PED_ID();
-
-			/** If game thread is sleeping, but game is not paused by player */
-			bool bReloading = !bGamePaused;
-
-			if (bReloading)
-			{
-				if (ChaosMod::PLAYER_PED)
-				{
-					bReloading = ChaosMod::PLAYER_PED != ped;
-				}
-				else
-				{
-					bReloading = false;
-				}
-			}
-
-			if (bReloading)
-			{
-				Stop();
-				bJoinThread = true;
-				bStarted = false;
-			}
-
-			ChaosMod::LastTick = GetTickCount();
-		}
-
-		ChaosMod::globalMutex.unlock();
-
-		if (!bStarted) break;
-
 		FlushOutgoing();
 
 		/** Nothing to do: don't spin a whole CPU core */
@@ -96,19 +59,58 @@ void WebSocketServer::Run()
 		{
 			Sleep(1);
 		}
-
-		if (!bStarted) break;
 	}
 
-	if (bJoinThread && ChaosMod::Singleton)
+	websocketpp::lib::error_code error;
+	instance.stop_listening(error);
+
+	if (this->client)
 	{
-		ChaosMod::LogToFile("Stopping WebSockets server (game loading)");
+		instance.close(*this->client, websocketpp::close::status::going_away, "Stopped", error);
 
-		ChaosMod::globalMutex.lock();
-		delete ChaosMod::Singleton->wsServer;
-		ChaosMod::Singleton->wsServer = nullptr;
-		ChaosMod::globalMutex.unlock();
+		/** Time for the close frame to leave */
+		for (int i = 0; i < 100 && this->client; i++)
+		{
+			if (instance.poll_one() == 0)
+			{
+				Sleep(1);
+			}
+		}
+
+		delete this->client;
+		this->client = nullptr;
 	}
+
+	bHasClient = false;
+	instance.stop();
+	bFinished = true;
+}
+
+void WebSocketServer::Stop()
+{
+	bStarted = false;
+
+	if (thread.joinable())
+	{
+		thread.join();
+	}
+}
+
+void WebSocketServer::StopFromDllMain()
+{
+	bStarted = false;
+
+	if (!thread.joinable())
+	{
+		return;
+	}
+
+	for (int i = 0; i < 100 && !bFinished; i++)
+	{
+		Sleep(10);
+	}
+
+	thread.detach();
 }
 
 void WebSocketServer::FlushOutgoing()
@@ -285,7 +287,7 @@ void WebSocketServer::OnViewerName(const std::string& name)
 
 	ChaosMod::globalMutex.lock();
 
-	ChaosMod::Singleton->twitchViewerNameToSpawn = name;
+	ChaosMod::Singleton->twitchViewerNameToSpawn = SanitizeText(name);
 
 	ChaosMod::globalMutex.unlock();
 }
@@ -326,7 +328,7 @@ void WebSocketServer::OnDisconnect(websocketpp::connection_hdl hdl)
 
 	ChaosMod::LogToFile("Websockets client disconnected");
 
-	/** No globalMutex here: Stop() can run while the game thread holds it. DrawUI checks HasClient() */
+	/** The game thread checks HasClient() */
 	delete this->client;
 	this->client = nullptr;
 	bHasClient = false;
@@ -342,28 +344,4 @@ void WebSocketServer::SendMessageToClient(std::string msg)
 void WebSocketServer::SendMessageToClient(const char* msg)
 {
 	SendMessageToClient(std::string(msg));
-}
-
-void WebSocketServer::Stop()
-{
-	bStarted = false;
-
-	try
-	{
-		instance.stop_listening();
-	}
-	catch (...)
-	{
-	}
-
-	instance.stop_perpetual();
-	instance.stop();
-
-	if (this->client)
-	{
-		delete this->client;
-		this->client = nullptr;
-	}
-
-	bHasClient = false;
 }

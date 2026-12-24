@@ -1216,7 +1216,7 @@ void EffectSpawnPredator::OnActivate()
 
 	uint32_t maxOutfits = PED::_0x10C70A515BC03707(ped);
 
-	uint32_t randOutfit = rand() % maxOutfits;
+	uint32_t randOutfit = maxOutfits ? rand() % maxOutfits : 0;
 
 	if (disabledOutfits.contains(modelName))
 	{
@@ -1867,7 +1867,7 @@ void EffectSpawnTwitchViewer::Spawn(std::string name)
 	ped = SpawnPedAroundPlayer(model, false, true);
 
 	uint32_t maxOutfits = PED::_0x10C70A515BC03707(ped);
-	uint32_t randOutfit = rand() % maxOutfits;
+	uint32_t randOutfit = maxOutfits ? rand() % maxOutfits : 0;
 
 	invoke<Void>(0x77FF8D35EEC6BBC4, ped, randOutfit, false);
 

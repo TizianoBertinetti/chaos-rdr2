@@ -149,18 +149,19 @@ public:
 
 	void ActivateEffect(Effect* effect);
 
-	WebSocketServer* wsServer = nullptr;
+	/** Survives ScriptMain restarts (Script Hook runs it again when a save loads). Game thread only */
+	static WebSocketServer* wsServer;
 
-	std::thread wsThread;
+	/** Never hold it during WAIT(): the server thread needs it and Script Hook can drop the script there */
 	static std::mutex globalMutex;
 
 	static void StopServer();
 
-	void StartWSServer();
+	/** Starts, stops or restarts the server to match config.json */
+	void SyncServer();
 
 	static uint32_t LastTick;
 	static uint64_t ThreadID;
-	static Ped PLAYER_PED;
 	static HMODULE hInstance;
 
 	/** Set of peds created by mod */
@@ -299,8 +300,6 @@ public:
 	}
 
 	static void LogToFile(const char* str);
-
-	static std::string logString;
 
 public:
 	MetaEffect* activeMeta = nullptr;

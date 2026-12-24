@@ -7,7 +7,7 @@
 #include "Effects/peds.h"
 #include <algorithm>
 
-static const char* HUB_MOD_VERSION = "1.3.1-hub";
+static const char* HUB_MOD_VERSION = "1.3.2-hub";
 static const int HUB_PROTOCOL_VERSION = 1;
 
 /** Instant effects stay this long in the effects list */
@@ -22,12 +22,18 @@ void ChaosMod::UpdateAppConnection()
 {
 	bool bConnected = IsAppConnected();
 
-	ChaosMod::globalMutex.lock();
-	bool bHello = bAppHelloPending;
-	bAppHelloPending = false;
-	ChaosMod::globalMutex.unlock();
+	bool bHello = false;
 
-	if (bHello && bConnected)
+	/** If it connects right after the check above, the hello waits for the next tick */
+	if (bConnected)
+	{
+		ChaosMod::globalMutex.lock();
+		bHello = bAppHelloPending;
+		bAppHelloPending = false;
+		ChaosMod::globalMutex.unlock();
+	}
+
+	if (bHello)
 	{
 		SendHello();
 	}
@@ -48,12 +54,12 @@ void ChaosMod::UpdateAppConnection()
 
 		bAppSession = true;
 
-		ShowNotification2("~COLOR_GOLD~Streamer Hub", "~q~Conectado: el chat elige los efectos", 3500,
+		ShowNotification2("~COLOR_GOLD~Chaos Mod", "~q~Conectado: el chat elige los efectos", 3500,
 			"scoretimer_textures", "scoretimer_generic_tick", LinearColor(249, 200, 4, 255));
 	}
 	else if (bEnabled && bAppSession)
 	{
-		ShowNotification2("~COLOR_PLAYER_STATUS_NEGATIVE~Streamer Hub", "~q~Desconectado: esperando a la app", 4500,
+		ShowNotification2("~COLOR_PLAYER_STATUS_NEGATIVE~Chaos Mod", "~q~Desconectado: esperando a la app", 4500,
 			"scoretimer_textures", "scoretimer_generic_cross", LinearColor(204, 0, 0, 255));
 	}
 }

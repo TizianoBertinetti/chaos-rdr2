@@ -15,7 +15,12 @@ YouTube y TikTok. *Modified GPL-3.0 version of clixff/ChaosModRDR, documented in
 >   Twitch (protocolo en [`PROTOCOL.md`](PROTOCOL.md)); efectos nuevos de jugador, peatones y varios,
 >   opciones de configuración nuevas y scripts en `tools/`;
 > - diciembre de 2026 (1.3.1-hub): el WebSocket rechaza las conexiones de páginas web (cabecera
->   `Origin`) y el runtime de C++ va enlazado adentro del `.asi`.
+>   `Origin`) y el runtime de C++ va enlazado adentro del `.asi`;
+> - diciembre de 2026 (1.3.2-hub): el hilo del WebSocket ya no llama funciones del juego y el servidor
+>   sobrevive a cargar una partida y se cierra sin cortes; la configuración con valores de tipo
+>   equivocado no cierra el juego; `config.json` se busca junto al `.asi`; el nombre del espectador
+>   se limpia de códigos de formato; el aviso en pantalla dice «Chaos Mod»; si el puerto está ocupado
+>   el mod lo avisa en pantalla; con F7 dos veces también se aplican `port` y `app`.
 
 ```mermaid
 flowchart LR
