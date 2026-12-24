@@ -1,0 +1,9 @@
+[submodule "mod/codigo/thirdparty/asio"]
+	path = mod/codigo/thirdparty/asio
+	url = https://github.com/chriskohlhoff/asio.git
+[submodule "mod/codigo/thirdparty/rapidjson"]
+	path = mod/codigo/thirdparty/rapidjson
+	url = https://github.com/Tencent/rapidjson.git
+[submodule "mod/codigo/thirdparty/websocketpp"]
+	path = mod/codigo/thirdparty/websocketpp
+	url = https://github.com/zaphoyd/websocketpp.git
