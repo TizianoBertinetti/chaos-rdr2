@@ -139,7 +139,7 @@ La versión está solo en `Cargo.toml` (`[workspace.package]`). Subir una etique
 | `mod/` | El mod compilado, su configuración y licencias (ver `mod/ORIGEN.txt`) |
 | `mod/codigo/` | El código C++ del mod, fork de [clixff/ChaosModRDR](https://github.com/clixff/ChaosModRDR) (GPL-3.0) |
 
-Hay 71 tests unitarios que no usan red ni el juego (votos, rondas, metaefectos, ajustes, instalación del mod y
+Hay 75 tests unitarios que no usan red ni el juego (votos, rondas, metaefectos, ajustes, instalación del mod y
 conectores con respuestas armadas a mano). La CI corre `clippy`, los tests y la compilación de release en cada
 push a `main` y en cada pull request.
 
