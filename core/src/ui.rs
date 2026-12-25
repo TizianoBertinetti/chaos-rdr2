@@ -9,6 +9,7 @@ use crate::settings;
 use crate::theme::{self, display, t};
 use crate::tour::{self, Place, Seen, Target, Tour};
 use crate::{logfile, update};
+use eframe::egui_wgpu::{wgpu, WgpuSetup, WgpuSetupCreateNew};
 use eframe::egui::{self, Color32, RichText, Ui};
 use egui_extras::{Column, TableBuilder};
 use serde_json::{json, Value};
@@ -85,10 +86,16 @@ pub fn run(spec: GameSpec) -> eframe::Result {
     if let Ok(icon) = eframe::icon_data::from_png_bytes(spec.icon) {
         viewport = viewport.with_icon(std::sync::Arc::new(icon));
     }
-    let options = eframe::NativeOptions {
+    let mut options = eframe::NativeOptions {
         viewport,
         ..Default::default()
     };
+    if let WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
+        // Iniciar todos los motores gráficos a la vez ocupa unos 270 MB de más
+        if wgpu::Backends::from_env().is_none() && has_opengl() {
+            setup.instance_descriptor.backends = wgpu::Backends::GL;
+        }
+    }
     eframe::run_native(
         spec.title,
         options,
@@ -97,6 +104,14 @@ pub fn run(spec: GameSpec) -> eframe::Result {
             Ok(Box::new(ChaosApp::new(spec, cc.egui_ctx.clone())))
         }),
     )
+}
+
+/// Si la placa ofrece OpenGL. En una máquina virtual o por escritorio remoto puede faltar.
+fn has_opengl() -> bool {
+    let mut descriptor = WgpuSetupCreateNew::without_display_handle().instance_descriptor;
+    descriptor.backends = wgpu::Backends::GL;
+    let Ok(runtime) = tokio::runtime::Builder::new_current_thread().build() else { return false };
+    runtime.block_on(wgpu::Instance::new(descriptor).request_adapter(&wgpu::RequestAdapterOptions::default())).is_ok()
 }
 
 fn style(ctx: &egui::Context, game: Game) {
