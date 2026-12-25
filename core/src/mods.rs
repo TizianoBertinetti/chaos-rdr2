@@ -32,6 +32,13 @@ pub fn read_mod_config(text: &str) -> ModConfig {
     ModConfig { port: number("GUIWebsocketPort"), chatroom_id: number("ChatroomId"), drawing }
 }
 
+/// Lo que se guarda en el `.toml` desde la app. `ChatroomId` solo existe en la edición del mod que
+/// trae la app: con otro `.toml`, pedirlo haría fallar todo el guardado.
+pub fn sa_values<'a>(info: &ModConfig, chatroom: &str, drawing: &[(&'a str, bool)]) -> Vec<(&'a str, String)> {
+    let chatroom_id = info.chatroom_id.map(|_| ("ChatroomId", chatroom.trim().parse::<i64>().unwrap_or(0).clamp(0, 2_000_000_000).to_string()));
+    chatroom_id.into_iter().chain(drawing.iter().map(|(key, on)| (*key, on.to_string()))).collect()
+}
+
 /// Cambia valores del `.toml` sin tocar el resto (comentarios incluidos).
 pub fn replace_mod_values(text: &str, values: &[(&str, String)]) -> Option<String> {
     let mut out = text.to_string();
@@ -207,6 +214,18 @@ mod tests {
         let next = replace_mod_values(text, &[("ChatroomId", "0".to_string())]).unwrap();
         assert!(next.contains("ChatroomId = 0") && next.starts_with("# puerto"));
         assert!(replace_mod_values(text, &[("Nada", "1".to_string())]).is_none());
+    }
+
+    #[test]
+    fn guarda_en_un_toml_sin_chatroom() {
+        let text = "[Chaos]\nGUIWebsocketPort = 42069\n[Drawing]\nRainbowColors = true\n";
+        let info = read_mod_config(text);
+        let values = sa_values(&info, "123", &[("RainbowColors", false)]);
+        assert_eq!(replace_mod_values(text, &values).unwrap(), text.replace("= true", "= false"));
+
+        let text = format!("{text}[Kick]\nChatroomId = 0\n");
+        let values = sa_values(&read_mod_config(&text), " 123 ", &[]);
+        assert!(replace_mod_values(&text, &values).unwrap().contains("ChatroomId = 123"));
     }
 
     #[test]

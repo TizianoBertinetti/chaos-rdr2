@@ -115,6 +115,7 @@ impl Service {
                                     LinkEvent::Connected(connected) => e.on_connection(connected),
                                     LinkEvent::Message(data) => e.on_game_message(&data),
                                     LinkEvent::Failed(error) => e.link_failed(error),
+                                    LinkEvent::Rejected(reason) => e.link_rejected(reason),
                                 }
                             }
                             Some(version) = update_rx.recv() => {
