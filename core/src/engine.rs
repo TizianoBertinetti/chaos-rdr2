@@ -70,7 +70,7 @@ pub fn default_settings(game: Game) -> Value {
     json!({
         "port": game.default_port(), "interval": 30, "vote_window": 15, "two_phase": false,
         "severity_seconds": { "suave": 60, "normal": 45, "fuerte": 30, "extremo": 20 },
-        "effect_overrides": {}, "disabled_effects": null, "no_repeat_rounds": 4, "vote_mode": "most", "meta_chance": 15, "meta_disabled": [],
+        "effect_overrides": {}, "disabled_effects": null, "known_effects": null, "no_repeat_rounds": 4, "vote_mode": "most", "meta_chance": 15, "meta_disabled": [],
         "events": { "enabled": true, "gap": 8, "types": types },
         "vote_source": "app", "game_voting": true, "check_updates": true,
         "channels": { "kick": "", "tiktok": "", "twitch": "", "youtube": "" },
@@ -182,7 +182,7 @@ pub fn parse_vote(message: &str) -> Option<usize> {
     re.captures(message).and_then(|c| c[1].parse::<usize>().ok()).map(|n| n - 1)
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Effect {
     pub id: String,
     pub name: String,
@@ -201,6 +201,24 @@ impl Effect {
     fn meta(id: &str, name: &str) -> Self {
         Effect { id: id.to_string(), name: name.to_string(), category: "Meta".to_string(), enabled: true, severity: None, rarity: None, instant: None }
     }
+}
+
+/// Anota qué efectos trae la lista del mod y deja apagados los que vienen apagados: todos la primera
+/// vez y, después de una actualización, los que se hayan sumado.
+fn note_new_effects(cfg: &mut Value, effects: &[Effect]) {
+    let ids = |v: &Value| v.as_array().map(|l| l.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>());
+    let all: Vec<String> = effects.iter().map(|e| e.id.clone()).collect();
+    let mut disabled = ids(&cfg["disabled_effects"]);
+    let known = match (&disabled, ids(&cfg["known_effects"])) {
+        (None, _) => Vec::new(),
+        // Ajustes de antes de guardar esta lista
+        (Some(_), None) => all.clone(),
+        (Some(_), Some(known)) => known,
+    };
+    let list = disabled.get_or_insert_default();
+    list.extend(effects.iter().filter(|e| !e.enabled && !known.contains(&e.id)).map(|e| e.id.clone()));
+    cfg["disabled_effects"] = json!(disabled);
+    cfg["known_effects"] = json!(all);
 }
 
 /// La lista de efectos de un juego.
@@ -299,11 +317,7 @@ impl Chaos {
             link: Vec::new(),
         };
         engine.effects = parse_effects(effects);
-        if engine.settings["disabled_effects"].is_null() {
-            // Primera vez: respetar lo que venía desactivado en la lista del mod
-            let disabled: Vec<String> = engine.effects.iter().filter(|e| !e.enabled).map(|e| e.id.clone()).collect();
-            engine.settings["disabled_effects"] = json!(disabled);
-        }
+        note_new_effects(&mut engine.settings, &engine.effects);
         engine
     }
 
@@ -674,7 +688,11 @@ impl Chaos {
         self.ticks += 1;
         let second = self.ticks.is_multiple_of(4);
         if second {
+            let before = self.phase == "rapid_fire";
             self.run_events();
+            if !before && self.phase == "rapid_fire" {
+                return; // recién arranca: el primer segundo se descuenta en el próximo
+            }
         }
         if self.phase == "rapid_fire" {
             if self.ticks.is_multiple_of(2) {
@@ -900,12 +918,16 @@ impl Chaos {
         if wanted.is_empty() || title.trim().to_lowercase() != wanted || self.trigger_rapid_fire() {
             return;
         }
+        self.queue_reward(&format!("@{user}"));
+    }
+
+    fn queue_reward(&mut self, who: &str) {
         if self.events.len() >= EVENT_QUEUE_MAX {
-            self.log(false, format!("Cola de eventos llena: se descartó el canje de @{user}."));
+            self.log(false, format!("Cola de eventos llena: se descartó el canje de {who}."));
             return;
         }
-        self.events.push_back(QueuedEvent { action: "rapid_fire".into(), subtext: format!("Canje de @{user}") });
-        self.log(true, format!("Canje de @{user}: el fuego rápido sale en la próxima votación."));
+        self.events.push_back(QueuedEvent { action: "rapid_fire".into(), subtext: format!("Canje de {who}") });
+        self.log(true, format!("Canje de {who}: el fuego rápido sale en la próxima votación."));
         self.changed = true;
     }
 
@@ -924,7 +946,9 @@ impl Chaos {
         let payload = &data["data"];
         match data["type"].as_str() {
             Some("rapid_fire") => {
-                self.trigger_rapid_fire();
+                if !self.trigger_rapid_fire() && self.running() {
+                    self.queue_reward("Kick");
+                }
             }
             Some("hello") => self.on_hello(payload),
             Some("status") => {
@@ -1232,11 +1256,14 @@ mod tests {
         let mut e = engine();
         e.next_modifiers.insert("hidden".to_string());
         e.start();
+        e.take_outgoing();
         e.handle_chat(&chat("ana", "1"));
         assert!(e.votes_hidden());
+        run(&mut e, 1);
         e.refresh_game_voting();
-        let sent = e.take_outgoing();
-        assert!(sent.iter().any(|m| m["type"] == "votes" && m["data"]["votes"] == json!([-1, -1, -1])));
+        let sent: Vec<Value> = e.take_outgoing().into_iter().filter(|m| m["type"] == "votes").collect();
+        assert!(!sent.is_empty());
+        assert!(sent.iter().all(|m| m["data"]["votes"] == json!([-1, -1, -1])), "{sent:?}");
     }
 
     #[test]
@@ -1260,6 +1287,60 @@ mod tests {
         assert_eq!(e.severity_of("effect_mate"), "extremo");
         e.set_effect_level("effect_mate", Some("suave"), None);
         assert!(e.level_override("effect_mate").is_null());
+    }
+
+    #[test]
+    fn los_eventos_salen_separados_y_con_tope() {
+        let mut e = engine();
+        e.start();
+        let sub = || alert(AlertInput { kind: "sub", platform: "kick", username: "ana".into(), ..Default::default() });
+        for _ in 0..EVENT_QUEUE_MAX + 3 {
+            e.handle_alert(&sub());
+        }
+        assert_eq!(e.pending_events(), EVENT_QUEUE_MAX);
+        let gap = e.settings["events"]["gap"].as_i64().unwrap() as u32;
+        run(&mut e, 1);
+        assert_eq!(e.pending_events(), EVENT_QUEUE_MAX - 1);
+        run(&mut e, gap);
+        assert_eq!(e.pending_events(), EVENT_QUEUE_MAX - 1, "todavía no pasó la separación");
+        run(&mut e, 1);
+        assert_eq!(e.pending_events(), EVENT_QUEUE_MAX - 2);
+    }
+
+    #[test]
+    fn el_canje_que_cuenta_el_mod_tambien_espera() {
+        let mut e = engine();
+        let rapid = json!({ "type": "rapid_fire" });
+        e.on_game_message(&rapid);
+        assert_eq!(e.pending_events(), 0, "sin empezar no se guarda");
+        e.start();
+        e.set_phase("cooldown", 5);
+        e.on_game_message(&rapid);
+        assert_eq!((e.phase.as_str(), e.pending_events()), ("cooldown", 1));
+        for _ in 0..60 {
+            e.tick();
+            if e.phase == "rapid_fire" {
+                break;
+            }
+        }
+        assert_eq!(e.phase, "rapid_fire");
+        assert_eq!(e.time_left, e.settings["rapid_fire_seconds"].as_i64().unwrap(), "arranca con el tiempo completo");
+    }
+
+    #[test]
+    fn un_efecto_nuevo_que_viene_apagado_no_se_prende_solo() {
+        let effect = |id: &str, enabled: bool| Effect { id: id.into(), name: id.into(), enabled, ..Default::default() };
+        let mut cfg = json!({ "disabled_effects": null, "known_effects": null });
+        let old = vec![effect("a", true), effect("b", false)];
+        note_new_effects(&mut cfg, &old);
+        assert_eq!(cfg["disabled_effects"], json!(["b"]));
+        // El usuario prende «b» y actualiza a una versión con dos más
+        cfg["disabled_effects"] = json!([]);
+        let new = [old, vec![effect("c", false), effect("d", true)]].concat();
+        note_new_effects(&mut cfg, &new);
+        assert_eq!(cfg["disabled_effects"], json!(["c"]));
+        note_new_effects(&mut cfg, &new);
+        assert_eq!(cfg["disabled_effects"], json!(["c"]));
     }
 
     #[test]

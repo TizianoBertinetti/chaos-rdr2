@@ -322,7 +322,9 @@ pub fn translate(line: &IrcLine, bombs: &mut GiftBombs, now: Instant) -> Vec<Out
     };
     match line.command.as_str() {
         "PRIVMSG" => {
-            let message = line.trailing().unwrap_or("").to_string();
+            let message = line.trailing().unwrap_or("");
+            // «/me saluda» llega envuelto; Twitch cuenta los emotes sobre el texto solo
+            let message = message.strip_prefix("\u{1}ACTION ").map_or(message, |m| m.trim_end_matches('\u{1}')).to_string();
             let username = display_name(line);
             // Los bits llegan como mensaje con el tag "bits": van como alerta, no como chat
             if !line.tag("bits").is_empty() {
@@ -417,6 +419,14 @@ mod tests {
         assert_eq!(kinds, vec!["broadcaster_twitch", "subscriber_twitch"]);
         let emotes = m.native_emotes.unwrap();
         assert_eq!(emotes["Kappa"], "https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/2.0");
+    }
+
+    #[test]
+    fn un_mensaje_con_me_llega_limpio() {
+        let raw = "@emotes=25:7-11;display-name=Ana :ana!ana@x PRIVMSG #c :\u{1}ACTION saluda Kappa\u{1}";
+        let m = chat(translate(&parse_line(raw).unwrap(), &mut GiftBombs::default(), Instant::now()));
+        assert_eq!(m.message, "saluda Kappa");
+        assert!(m.native_emotes.unwrap().contains_key("Kappa"));
     }
 
     #[test]
