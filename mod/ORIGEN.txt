@@ -1,6 +1,6 @@
 ChaosMod.asi: edición de ChaosModRDR (clixff) modificada por Tiziano Bertinetti, GPL-3.0.
 Código fuente de este binario:
-https://github.com/TizianoBertinetti/chaos-rdr2/tree/64c99c9489a1d8ef188b829578a64301e271cecc/mod/codigo
-commit: 64c99c9489a1d8ef188b829578a64301e271cecc
-estado: limpio
-sha256: 514f91db00bbba07db61f3e4587a05c8f93b57b5ba92856be496a7c72a6ed2a6
+https://github.com/TizianoBertinetti/chaos-rdr2/tree/e3bd06b881ec9be2353c7bd43e564127642e3858/mod/codigo
+commit: e3bd06b881ec9be2353c7bd43e564127642e3858
+estado: commit sin pushear
+sha256: fa1af8a57e40af99249d3339b9db408877013e304e230a4bfe4e64bf3d714e01
