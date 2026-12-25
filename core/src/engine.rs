@@ -939,12 +939,12 @@ impl Chaos {
         self.changed = true;
     }
 
-    /// Lanza los efectos de eventos de a uno, separados por `events.gap` segundos.
     /// Lo que se manda con el juego cerrado o el mod apagado se pierde.
     fn game_ready(&self) -> bool {
         self.connected && self.mod_enabled != Some(false)
     }
 
+    /// Lanza los efectos de eventos de a uno, separados por `events.gap` segundos.
     /// Los eventos esperan en la cola hasta que el juego los pueda recibir.
     fn run_events(&mut self) {
         if !self.game_ready() {
@@ -1076,6 +1076,9 @@ impl Chaos {
         }
     }
 }
+
+#[cfg(test)]
+mod reglas;
 
 #[cfg(test)]
 mod tests {
