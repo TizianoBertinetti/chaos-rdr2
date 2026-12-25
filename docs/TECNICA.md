@@ -70,7 +70,7 @@ Módulos de `core/src/`:
 
 | Módulo | Responsabilidad |
 |---|---|
-| `engine.rs` | Máquina de estados de las rondas, sorteos, votos y eventos. Adentro, el módulo `link` maneja el WebSocket con el juego |
+| `engine.rs` | Máquina de estados de las rondas, sorteos, votos y eventos. `engine/link.rs` maneja el WebSocket con el juego |
 | `runtime.rs` | Hilo del motor: junta reloj, chat, juego y órdenes de la ventana en un solo bucle |
 | `bus.rs`, `events.rs`, `alerts.rs` | Canal interno y tipos comunes a las cuatro plataformas |
 | `kick.rs`, `kick_events.rs` | Chat de Kick y traducción de sus eventos |
@@ -79,7 +79,7 @@ Módulos de `core/src/`:
 | `tiktok.rs`, `tiktok_proto.rs` | Chat, regalos, follows y subs de TikTok, con sus mensajes protobuf |
 | `mods.rs` | Revisar e instalar el mod en la carpeta del juego |
 | `settings.rs`, `logfile.rs`, `update.rs` | Ajustes, registro y aviso de versión nueva |
-| `ui.rs`, `theme.rs`, `tour.rs` | Ventana, colores, tipografías y visita guiada del primer arranque |
+| `ui.rs` y `ui/` (una pestaña por archivo), `theme.rs`, `tour.rs` | Ventana, colores, tipografías y visita guiada del primer arranque |
 
 `core` también tiene código para GTA San Andreas (`Game::Sa`, `sa_panel`, `link::serve`, el tema oscuro). Este binario
 no lo usa: `RDR2/src/main.rs` fija `Game::Rdr2`. Los comentarios del código dicen que el motor y los conectores se
@@ -349,7 +349,7 @@ Hay 75 tests unitarios dentro de los módulos de `core/src/`. No usan internet n
 
 | Módulo | Tests | Qué cubren |
 |---|---|---|
-| `engine.rs` | 15 | Lectura de votos, ronda completa, ganador visible, puerto válido, metaefectos, eventos, regalos de TikTok, fuego rápido, protocolo del mod y reintento de `link::connect` |
+| `engine.rs` y `engine/link.rs` | 32 | Lectura de votos, ronda completa, ganador visible, puerto válido, metaefectos, eventos, regalos de TikTok, fuego rápido, protocolo del mod y reintento de `link::connect` |
 | `tiktok.rs` | 11 | Sala, URL firmada, frames, gzip, chat, regalos, follows y subs |
 | `kick_events.rs`, `kick.rs` | 13 | Traducción de eventos, chat, respuestas y canjes |
 | `twitch.rs` | 8 | IRC, insignias, bits, subs y regalos masivos |
@@ -438,7 +438,7 @@ Por dónde empezar según lo que quieras cambiar:
 | Quiero… | Mirar |
 |---|---|
 | Cambiar reglas de votación o tiempos | `tick`, `start_round` y `winners` en `core/src/engine.rs` |
-| Agregar un ajuste | `default_settings` en `core/src/engine.rs` y la pestaña en `core/src/ui.rs` |
+| Agregar un ajuste | `default_settings` en `core/src/engine.rs` y la pestaña en `core/src/ui/` |
 | Arreglar una plataforma | Su módulo en `core/src/`; los tests traen ejemplos de mensajes |
 | Sumar un mensaje con el juego | `on_game_message` o `send` en `core/src/engine.rs`, y en `mod/codigo/` `src/server.cpp` y `PROTOCOL.md` |
 | Cambiar colores o letras | `core/src/theme.rs` |
