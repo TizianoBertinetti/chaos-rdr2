@@ -125,6 +125,75 @@ async fn pusher_credentials(http: &reqwest::Client, channel_id: &Value) -> (Stri
     found.unwrap_or_else(|| (FALLBACK_KEY.into(), FALLBACK_CLUSTER.into()))
 }
 
+struct KickSession<'a> {
+    bus: &'a Bus,
+    username: &'a str,
+    channel: &'a Channel,
+    chat_channel: String,
+    events: KickEvents,
+    unknown_logged: HashSet<String>,
+}
+
+impl KickSession<'_> {
+    fn handle_event(
+        &mut self,
+        event: String,
+        channel: &str,
+        data: &Value,
+        delay: &mut Duration,
+    ) -> Result<Option<String>, KickError> {
+        match event.as_str() {
+            "pusher:ping" => {
+                return Ok(Some(json!({ "event": "pusher:pong", "data": {} }).to_string()));
+            }
+            "pusher:error" => {
+                let detail = data["message"].as_str().unwrap_or("sin detalle").to_string();
+                return Err(KickError::Other(format!("El chat de Kick rechazó la conexión ({detail})")));
+            }
+            "pusher_internal:subscription_succeeded" if channel == self.chat_channel => {
+                *delay = Duration::from_secs(5);
+                self.bus.update_status(|st| {
+                    st.set(Platform::Kick, true, "");
+                    st.kick_user_id = Some(self.channel.user_id.clone());
+                    st.kick_chatroom_id = Some(self.channel.chatroom_id.clone());
+                });
+                self.bus.log(format!("○ [Kick] Conectado al chat de {}", self.username));
+            }
+            _ => {
+                if let Some(msg) = chat_from_event(&event, data) {
+                    self.bus.chat(msg);
+                }
+                if event == "RewardRedeemedEvent" {
+                    if let Some(alert) = reward_alert(data) {
+                        self.bus.alert(alert, false);
+                    }
+                }
+                // Subs, regalos, raids, follows y KICKs -> alertas
+                for (alert, chat) in self.events.to_alerts(&event, data) {
+                    self.bus.alert(alert, chat);
+                }
+                if KickEvents::unknown(&event) && self.unknown_logged.insert(event.clone()) {
+                    self.bus.log(format!("※ {}", format_unknown(&event)));
+                }
+            }
+        }
+        Ok(None)
+    }
+}
+
+fn subscription_channels(ch: &Channel) -> (String, Vec<String>) {
+    let chatroom = ch.chatroom_id.to_string().trim_matches('"').to_string();
+    let chat_channel = format!("chatrooms.{chatroom}.v2");
+    let mut channels = vec![chat_channel.clone(), format!("chatroom_{chatroom}")];
+    // Follows y KICKs llegan por el canal del canal (no del chat)
+    if !ch.channel_id.is_null() {
+        let id = ch.channel_id.to_string().trim_matches('"').to_string();
+        channels.push(format!("channel.{id}"));
+        channels.push(format!("channel_{id}"));
+    }
+    (chat_channel, channels)
+}
+
 async fn run(
     bus: &Bus,
     http: &reqwest::Client,
@@ -142,17 +211,7 @@ async fn run(
         .map_err(|e| KickError::Other(format!("No se pudo abrir el chat ({e})")))?;
     let (mut tx, mut rx) = ws.split();
 
-    let chatroom = ch.chatroom_id.to_string().trim_matches('"').to_string();
-    let chat_channel = format!("chatrooms.{chatroom}.v2");
-    let mut channels = vec![chat_channel.clone(), format!("chatroom_{chatroom}")];
-    // Follows y KICKs llegan por el canal del canal (no del chat)
-    if !ch.channel_id.is_null() {
-        let id = ch.channel_id.to_string().trim_matches('"').to_string();
-        channels.push(format!("channel.{id}"));
-        channels.push(format!("channel_{id}"));
-    }
-    let mut events = KickEvents::new();
-    let mut unknown_logged: HashSet<String> = HashSet::new();
+    let (chat_channel, channels) = subscription_channels(&ch);
     for channel in channels {
         let sub = json!({ "event": "pusher:subscribe", "data": { "auth": "", "channel": channel } });
         tx.send(Message::text(sub.to_string()))
@@ -160,6 +219,14 @@ async fn run(
             .map_err(|e| KickError::Other(format!("No se pudo suscribir ({e})")))?;
     }
 
+    let mut session = KickSession {
+        bus,
+        username,
+        channel: &ch,
+        chat_channel,
+        events: KickEvents::new(),
+        unknown_logged: HashSet::new(),
+    };
     // Pusher corta si no hay tráfico en activity_timeout (120 s): se le manda un ping antes.
     let mut keepalive = tokio::time::interval(Duration::from_secs(60));
     keepalive.tick().await;
@@ -180,41 +247,8 @@ async fn run(
                     Some(Err(e)) => return Err(KickError::Other(format!("Se cortó el chat ({e})"))),
                 };
                 let Some((event, channel, data)) = parse_frame(&text) else { continue };
-                match event.as_str() {
-                    "pusher:ping" => {
-                        let pong = json!({ "event": "pusher:pong", "data": {} }).to_string();
-                        let _ = tx.send(Message::text(pong)).await;
-                    }
-                    "pusher:error" => {
-                        let detail = data["message"].as_str().unwrap_or("sin detalle").to_string();
-                        return Err(KickError::Other(format!("El chat de Kick rechazó la conexión ({detail})")));
-                    }
-                    "pusher_internal:subscription_succeeded" if channel == chat_channel => {
-                        *delay = Duration::from_secs(5);
-                        bus.update_status(|st| {
-                            st.set(Platform::Kick, true, "");
-                            st.kick_user_id = Some(ch.user_id.clone());
-                            st.kick_chatroom_id = Some(ch.chatroom_id.clone());
-                        });
-                        bus.log(format!("○ [Kick] Conectado al chat de {username}"));
-                    }
-                    _ => {
-                        if let Some(msg) = chat_from_event(&event, &data) {
-                            bus.chat(msg);
-                        }
-                        if event == "RewardRedeemedEvent" {
-                            if let Some(alert) = reward_alert(&data) {
-                                bus.alert(alert, false);
-                            }
-                        }
-                        // Subs, regalos, raids, follows y KICKs -> alertas
-                        for (alert, chat) in events.to_alerts(&event, &data) {
-                            bus.alert(alert, chat);
-                        }
-                        if KickEvents::unknown(&event) && unknown_logged.insert(event.clone()) {
-                            bus.log(format!("※ {}", format_unknown(&event)));
-                        }
-                    }
+                if let Some(reply) = session.handle_event(event, &channel, &data, delay)? {
+                    let _ = tx.send(Message::text(reply)).await;
                 }
             }
         }

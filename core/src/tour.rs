@@ -156,6 +156,22 @@ fn words(step: Step, target: Option<Target>, game: Game) -> (&'static str, &'sta
     }
 }
 
+fn draw_backdrop(ctx: &Context, view: Rect, hole: Option<Rect>) {
+    let shade = Color32::from_black_alpha(if t().dark { 170 } else { 120 });
+    let parts = hole.map_or_else(|| vec![view], |hole| around(hole, view).to_vec());
+    for (i, part) in parts.into_iter().enumerate().filter(|(_, part)| part.is_positive()) {
+        // El área frena los clics: fuera del hueco no se toca nada sin querer
+        egui::Area::new(Id::unique(("visita-sombra", i))).order(Order::Foreground).fixed_pos(part.min).constrain(false).show(ctx, |ui| {
+            let (rect, _) = ui.allocate_exact_size(part.size(), Sense::click_and_drag());
+            ui.painter().rect_filled(rect, 0.0, shade);
+        });
+    }
+    if let Some(hole) = hole {
+        let painter = ctx.layer_painter(egui::LayerId::new(Order::Foreground, Id::unique("visita-borde")));
+        painter.rect_stroke(hole, 3.0, Stroke::new(2.5, t().accent), StrokeKind::Inside);
+    }
+}
+
 impl Tour {
     pub fn active(&self) -> bool {
         self.step.is_some()
@@ -179,29 +195,16 @@ impl Tour {
         }
     }
 
-    /// Dibuja la visita encima de la ventana.
-    pub fn show(&mut self, ctx: &Context, game: Game, place: Place, seen: &Seen) {
-        self.follow(seen);
-        let Some(step) = self.step else { return };
-        let view = ctx.content_rect();
-        let target = step.target(place);
-        let hole = target.and_then(|target| ctx.data(|data| data.get_temp::<Rect>(key(target)))).map(|rect| rect.expand(5.0).intersect(view.shrink(2.0))).filter(|rect| rect.is_positive());
-        let shade = Color32::from_black_alpha(if t().dark { 170 } else { 120 });
-        let parts = hole.map_or_else(|| vec![view], |hole| around(hole, view).to_vec());
-        for (i, part) in parts.into_iter().enumerate().filter(|(_, part)| part.is_positive()) {
-            // El área frena los clics: fuera del hueco no se toca nada sin querer
-            egui::Area::new(Id::unique(("visita-sombra", i))).order(Order::Foreground).fixed_pos(part.min).constrain(false).show(ctx, |ui| {
-                let (rect, _) = ui.allocate_exact_size(part.size(), Sense::click_and_drag());
-                ui.painter().rect_filled(rect, 0.0, shade);
-            });
-        }
-        if let Some(hole) = hole {
-            let painter = ctx.layer_painter(egui::LayerId::new(Order::Foreground, Id::unique("visita-borde")));
-            painter.rect_stroke(hole, 3.0, Stroke::new(2.5, t().accent), StrokeKind::Inside);
-        }
+    fn draw_card(
+        &self,
+        ctx: &Context,
+        step: Step,
+        target: Option<Target>,
+        game: Game,
+        seen: &Seen,
+        place: Pos2,
+    ) -> (f32, Option<Option<Step>>) {
         let mut next = None;
-        // El último paso manda a mirar el Historial, que está justo debajo de lo señalado: la tarjeta va al pie
-        let place = if step == Step::Connect { view.max - egui::vec2(CARD_WIDTH + MARGIN, self.card_height + MARGIN) } else { card_place(hole, self.card_height, view) };
         let card = egui::Area::new(Id::unique("visita-tarjeta")).order(Order::Tooltip).fixed_pos(place).constrain(false).show(ctx, |ui| {
             egui::Frame::new().fill(t().panel).stroke(Stroke::new(1.0, t().line)).corner_radius(4.0).inner_margin(16.0).show(ui, |ui| {
                 ui.set_width(CARD_WIDTH - 34.0);
@@ -244,7 +247,20 @@ impl Tour {
                 });
             });
         });
-        let height = card.response.rect.height();
+        (card.response.rect.height(), next)
+    }
+
+    /// Dibuja la visita encima de la ventana.
+    pub fn show(&mut self, ctx: &Context, game: Game, place: Place, seen: &Seen) {
+        self.follow(seen);
+        let Some(step) = self.step else { return };
+        let view = ctx.content_rect();
+        let target = step.target(place);
+        let hole = target.and_then(|target| ctx.data(|data| data.get_temp::<Rect>(key(target)))).map(|rect| rect.expand(5.0).intersect(view.shrink(2.0))).filter(|rect| rect.is_positive());
+        draw_backdrop(ctx, view, hole);
+        // El último paso manda a mirar el Historial, que está justo debajo de lo señalado: la tarjeta va al pie
+        let place = if step == Step::Connect { view.max - egui::vec2(CARD_WIDTH + MARGIN, self.card_height + MARGIN) } else { card_place(hole, self.card_height, view) };
+        let (height, next) = self.draw_card(ctx, step, target, game, seen, place);
         if (height - self.card_height).abs() > 0.5 {
             self.card_height = height;
             ctx.request_repaint();
