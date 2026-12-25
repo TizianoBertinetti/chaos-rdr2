@@ -566,9 +566,6 @@ void EffectDoomsday::OnTick()
 		/** _FORCE_LIGHTNING_FLASH_AT_COORDS */
 		invoke<Void>(0x67943537D179597C, vec.x, vec.y, vec.z);
 
-		randomDirection.x = float((rand() % 5) + 1) * (rand() % 2 ? -1.0f : 1.0f);
-		randomDirection.y = float((rand() % 5) + 1) * (rand() % 2 ? -1.0f : 1.0f);
-		randomDirection.z = float((rand() % 5) + 1) * (rand() % 2 ? -1.0f : 1.0f);
 	}
 
 
@@ -747,18 +744,44 @@ void EffectEveryoneIsInvincible::OnTick()
 	}
 }
 
+/** How many effects are using a script camera: only the last one gives the view back to the game */
+static int scriptCams = 0;
+
+Camera StartScriptCam()
+{
+	scriptCams++;
+	Camera cam = CAM::CREATE_CAM((char*)"DEFAULT_SCRIPTED_CAMERA", 1);
+	CAM::RENDER_SCRIPT_CAMS(true, true, 500, 1, 1, 1);
+	return cam;
+}
+
+void StopScriptCam(Camera& cam)
+{
+	CAM::SET_CAM_ACTIVE(cam, false);
+
+	if (--scriptCams <= 0)
+	{
+		scriptCams = 0;
+		CAM::RENDER_SCRIPT_CAMS(false, true, 700, 1, 1, 1);
+	}
+
+	CAM::DESTROY_CAM(cam, true);
+	cam = 0;
+}
+
+void ResetScriptCams()
+{
+	scriptCams = 0;
+}
+
 void Effect120FOV::OnActivate()
 {
-	this->cam = CAM::CREATE_CAM((char*)"DEFAULT_SCRIPTED_CAMERA", 1);
-	CAM::RENDER_SCRIPT_CAMS(true, true, 500, 1, 1, 1);
+	this->cam = StartScriptCam();
 }
 
 void Effect120FOV::OnDeactivate()
 {
-	CAM::SET_CAM_ACTIVE(this->cam, false);
-	CAM::RENDER_SCRIPT_CAMS(false, true, 700, 1, 1, 1);
-	CAM::DESTROY_CAM(this->cam, true);
-	this->cam = 0;
+	StopScriptCam(this->cam);
 }
 
 void Effect120FOV::OnTick()
@@ -799,61 +822,45 @@ void EffectLightningOnce::OnActivate()
 
 std::vector<Entity> GetNearbyProps(int32_t Max)
 {
-	std::vector<Entity> propsOut;
+	static const int WORLD_MAX = 1024;
+	static const float RADIUS = 100.0f;
 
-	if (Max > 255)
-	{
-		Max = 255;
-	}
+	std::vector<int> worldProps(WORLD_MAX);
+	int found = worldGetAllObjects(worldProps.data(), WORLD_MAX);
 
-	int* worldProps = new int[255];
+	Vector3 player = ENTITY::GET_ENTITY_COORDS(PLAYER::PLAYER_PED_ID(), true, 0);
+	std::vector<std::pair<float, Entity>> nearby;
 
-	int found = worldGetAllObjects(worldProps, 255);
-
-	if (found < Max)
-	{
-		Max = found;
-	}
-
-	for (int32_t i = 0; i < Max; i++)
+	/** The game lists every loaded object, in no particular order */
+	for (int i = 0; i < found && i < WORLD_MAX; i++)
 	{
 		Entity prop = worldProps[i];
-		if (ENTITY::DOES_ENTITY_EXIST(prop))
+
+		if (!ENTITY::DOES_ENTITY_EXIST(prop))
 		{
-			propsOut.push_back(prop);
+			continue;
+		}
+
+		Vector3 vec = ENTITY::GET_ENTITY_COORDS(prop, true, 0);
+		float x = vec.x - player.x, y = vec.y - player.y, z = vec.z - player.z;
+		float distance = (x * x) + (y * y) + (z * z);
+
+		if (distance <= RADIUS * RADIUS)
+		{
+			nearby.push_back({ distance, prop });
 		}
 	}
 
-	delete[] worldProps;
+	std::sort(nearby.begin(), nearby.end());
 
-	return propsOut;
-}
+	std::vector<Entity> propsOut;
 
-void PlayAmbientSpeech(const char* voiceDict, const char* voiceSpeech, Ped ped, uint32_t speechID, bool bSetEntity)
-{
-	struct
+	for (size_t i = 0; i < nearby.size() && int32_t(i) < Max; i++)
 	{
-		const char* speechName = "";
-		const char* voiceName = "";
-		alignas(8) int v3 = 0;
-		alignas(8) Hash speechParamHash = GAMEPLAY::GET_HASH_KEY((char*)"speech_params_force");
-		alignas(8) Entity entity;
-		alignas(8) BOOL v6 = true;
-		alignas(8) int v7 = 1;
-		alignas(8) int v8 = 1;
-	} speechData;
-
-	speechData.v3 = speechID;
-
-	speechData.speechName = voiceSpeech;
-	speechData.voiceName = voiceDict;
-
-	if (bSetEntity)
-	{
-		speechData.entity = ped;
+		propsOut.push_back(nearby[i].second);
 	}
 
-	AUDIO::_PLAY_AMBIENT_SPEECH1(ped, (char*)&speechData);
+	return propsOut;
 }
 
 void EffectLightningEnemy::OnActivate()
@@ -1358,6 +1365,14 @@ void IEffectGamespeed::OnActivate()
 	GAMEPLAY::SET_TIME_SCALE(this->timeToSet);
 }
 
+/** Every tick: another speed effect may have ended and set it back to normal */
+void IEffectGamespeed::OnTick()
+{
+	Effect::OnTick();
+
+	GAMEPLAY::SET_TIME_SCALE(this->timeToSet);
+}
+
 void IEffectGamespeed::OnDeactivate()
 {
 	GAMEPLAY::SET_TIME_SCALE(1.0f);
@@ -1553,16 +1568,12 @@ void EffectInsaneGravity::OnTick()
 
 void EffectUpsideDownCamera::OnActivate()
 {
-	this->cam = CAM::CREATE_CAM((char*)"DEFAULT_SCRIPTED_CAMERA", 1);
-	CAM::RENDER_SCRIPT_CAMS(true, true, 500, 1, 1, 1);
+	this->cam = StartScriptCam();
 }
 
 void EffectUpsideDownCamera::OnDeactivate()
 {
-	CAM::SET_CAM_ACTIVE(this->cam, false);
-	CAM::RENDER_SCRIPT_CAMS(false, true, 700, 1, 1, 1);
-	CAM::DESTROY_CAM(this->cam, true);
-	this->cam = 0;
+	StopScriptCam(this->cam);
 }
 
 void EffectUpsideDownCamera::OnTick()

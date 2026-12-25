@@ -287,7 +287,10 @@ void WebSocketServer::OnViewerName(const std::string& name)
 
 	ChaosMod::globalMutex.lock();
 
-	ChaosMod::Singleton->twitchViewerNameToSpawn = SanitizeText(name);
+	if (ChaosMod::Singleton->viewerNames.size() < 32)
+	{
+		ChaosMod::Singleton->viewerNames.push_back(SanitizeText(name));
+	}
 
 	ChaosMod::globalMutex.unlock();
 }

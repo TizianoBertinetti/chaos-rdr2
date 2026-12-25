@@ -172,7 +172,6 @@ public:
 
 	virtual void OnTick() override;
 private:
-	Vector3 randomDirection;
 
 	std::set<Entity> entities;
 };
@@ -561,6 +560,7 @@ public:
 	float timeToSet = 1.0f;
 
 	virtual void OnActivate() override;
+	virtual void OnTick() override;
 	virtual void OnDeactivate() override;
 };
 
@@ -787,8 +787,13 @@ public:
 };
 
 
+/** The Max closest objects to the player */
 std::vector<Entity> GetNearbyProps(int32_t Max);
 
-void PlayAmbientSpeech(const char* voiceDict, const char* voiceSpeech, Ped ped, uint32_t speechID = 0, bool bSetEntity = false);
+Camera StartScriptCam();
+void StopScriptCam(Camera& cam);
+/** After loading a save the effects start over without having been deactivated */
+void ResetScriptCams();
+
 Vector3 GetRandomCoordInRange(Vector3 vec, float distance);
 Vector3 GetRandomCoordAroundPlayer(float distance, bool bUseVelocity = true);

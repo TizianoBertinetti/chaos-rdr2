@@ -443,7 +443,7 @@ public:
 	virtual void OnActivate() override;
 	virtual void OnDeactivate() override;
 private:
-	Ped dutch;
+	Ped dutch = 0;
 };
 
 class EffectSpawnPredator : public Effect

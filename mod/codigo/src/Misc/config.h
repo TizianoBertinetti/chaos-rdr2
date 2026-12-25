@@ -10,7 +10,6 @@ struct ConfigControls
 	uint8_t activateMod = VK_F7;
 	uint8_t toggleEffects = VK_F8;
 	uint8_t testEffect = VK_F10;
-	uint8_t disableTwitch = VK_F11;
 	uint8_t instaKill = VK_F12;
 };
 

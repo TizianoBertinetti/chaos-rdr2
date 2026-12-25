@@ -13,7 +13,9 @@
 #include "server.h"
 #include <thread>
 #include <set>
-#include "Misc/menu.h"
+#include <deque>
+#include <algorithm>
+#include <mutex>
 #include "Misc/config.h"
 
 struct Vector2
@@ -32,21 +34,6 @@ struct KeyState
 {
 	uint32_t time = 0;
 	bool bPressed = false;
-};
-
-struct NotificationDuration {
-	alignas(32) int32_t ms = 2000;
-};
-
-struct NotificationData {
-	alignas(8) int32_t __unknown = 0;
-	alignas(8) const char* title;
-	alignas(8) const char* subtitle;
-	alignas(8) int32_t __unknown2 = 0;
-	alignas(8) Hash iconDict;
-	alignas(8) Hash icon;
-	alignas(8) Hash iconColor = 0;
-	alignas(8) int32_t __unknown3 = 0;
 };
 
 struct GameAssetData
@@ -140,7 +127,6 @@ public:
 
 	bool IsModEnabled();
 	
-	static void DrawText(char* text, Vector2 position, Vector2 scale, LinearColor color, bool bCenter = true, int shadowSize = 0, LinearColor shadowColor = LinearColor());
 
 	static void OnKeyboardMessage(DWORD key, WORD repeats, BYTE scanCode, BOOL isExtended, BOOL isWithAlt, BOOL wasDownBefore, BOOL isUpNow);
 
@@ -158,7 +144,8 @@ public:
 	static void StopServer();
 
 	/** Starts, stops or restarts the server to match config.json */
-	void SyncServer();
+	/** False if the port is busy */
+	bool SyncServer();
 
 	static uint32_t LastTick;
 	static uint64_t ThreadID;
@@ -192,10 +179,6 @@ private:
 
 	bool isKeyPressed(uint8_t key);
 
-	NotificationDuration* notificationDuration = nullptr;
-	NotificationData* notificationData = nullptr;
-
-	void ShowNotification(const char* title, const char* subtitle, const char* iconDict, const char* iconName, int32_t durationMs = 2000, const char* iconColor = "");
 public:
 	/** Timers and effects */
 
@@ -274,8 +257,6 @@ private:
 
 	void RenderNotification2();
 private:
-	ModMenu modMenu;
-private:
 	Config config;
 public:
 	/** This effect was activated in the previous time and will not be activated now */
@@ -312,11 +293,11 @@ public:
 
 	float metaEffectColorSinX = 0.0f;
 public:
-	std::vector<Effect*> oldEffects;
+	/** Names sent by the app, guarded by globalMutex, and the effects waiting for one (script thread only) */
+	std::deque<std::string> viewerNames;
+	std::deque<Effect*> viewerRequests;
 
-	std::string twitchViewerNameToSpawn = "";
-
-	bool RequestTwitchViewerNameToSpawn();
+	void RequestTwitchViewerNameToSpawn(Effect* effect);
 public:
 	void SavePlayerAttributes();
 

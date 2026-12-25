@@ -572,7 +572,7 @@ void EffectPlayerIsMinion::OnDeactivate()
 
 void EffectTeleportToWaypoint::OnActivate()
 {
-	Effect::OnDeactivate();
+	Effect::OnActivate();
 
 	Entity entity = PLAYER::PLAYER_PED_ID();
 
@@ -658,7 +658,7 @@ void EffectSetRandomWalkStyle::OnActivate()
 {
 	static std::vector<const char*> walkStyles = {
 		"cower_known",
-		"injured_left_leg"
+		"injured_left_leg",
 		"injured_general",
 		"injured_right_leg",
 		"injured_left_arm",
@@ -1481,7 +1481,7 @@ void EffectGravityGun::OnTick()
 
 		diff.x *= scale;
 		diff.y *= scale;
-		diff.y *= scale;
+		diff.z *= scale;
 
 		ENTITY::SET_ENTITY_VELOCITY(entity, diff.x, diff.y, diff.z);
 	}
@@ -1531,7 +1531,7 @@ void EffectSetRandomVelocity::OnActivate()
 	vel.x *= rand() % 2 ? -1 : 1;
 	vel.y *= rand() % 2 ? -1 : 1;
 
-	ENTITY::SET_ENTITY_VELOCITY(entity, vel.x, vel.y, vel.y);
+	ENTITY::SET_ENTITY_VELOCITY(entity, vel.x, vel.y, vel.z);
 }
 
 void EffectFirstPerson::OnTick()
@@ -1541,8 +1541,7 @@ void EffectFirstPerson::OnTick()
 
 void EffectTopDownCamera::OnActivate()
 {
-	this->cam = CAM::CREATE_CAM((char*)"DEFAULT_SCRIPTED_CAMERA", 1);
-	CAM::RENDER_SCRIPT_CAMS(true, true, 500, 1, 1, 1);
+	this->cam = StartScriptCam();
 
 	/** Should remove reticle */
 	UI::_0x4CC5F2FC1332577F(GET_HASH("HUD_CTX_IN_FAST_TRAVEL_MENU"));
@@ -1568,11 +1567,8 @@ void EffectTopDownCamera::OnTick()
 
 void EffectTopDownCamera::OnDeactivate()
 {
-	CAM::SET_CAM_ACTIVE(this->cam, false);
-	CAM::RENDER_SCRIPT_CAMS(false, true, 700, 1, 1, 1);
 	CAM::SET_CAM_AFFECTS_AIMING(cam, true);
-	CAM::DESTROY_CAM(this->cam, true);
-	this->cam = 0;
+	StopScriptCam(this->cam);
 	UI::_0x8BC7C1F929D07BF3(GET_HASH("HUD_CTX_IN_FAST_TRAVEL_MENU"));
 }
 

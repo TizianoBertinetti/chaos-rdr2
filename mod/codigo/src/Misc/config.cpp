@@ -70,10 +70,11 @@ void Config::Read()
 		return;
 	}
 
-	intervalTime = GetUintMember(document, "interval", chaosMod->effectsInterval);
+	/** With 0 there would be an effect on every frame */
+	intervalTime = std::clamp(GetUintMember(document, "interval", chaosMod->effectsInterval), 10u, 3600u);
 	chaosMod->effectsInterval = intervalTime;
 
-	votingTime = GetUintMember(document, "votingDuration", chaosMod->effectsVoteTime);
+	votingTime = std::min(GetUintMember(document, "votingDuration", chaosMod->effectsVoteTime), 3600u);
 	chaosMod->effectsVoteTime = votingTime;
 
 	bServer = GetBoolMember(document, "app", bServer);
@@ -112,7 +113,6 @@ void Config::Read()
 			parseControl("activate", &controls.activateMod);
 			parseControl("toggleEffects", &controls.toggleEffects);
 			parseControl("testEffect", &controls.testEffect);
-			parseControl("disableTwitch", &controls.disableTwitch);
 			parseControl("instakill", &controls.instaKill);
 		}
 	}

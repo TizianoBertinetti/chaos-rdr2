@@ -57,9 +57,6 @@
     <ClCompile Include="src\server.cpp">
       <Filter>Source Files\Server</Filter>
     </ClCompile>
-    <ClCompile Include="src\Misc\menu.cpp">
-      <Filter>Source Files\Menu</Filter>
-    </ClCompile>
     <ClCompile Include="src\Misc\config.cpp">
       <Filter>Source Files\Config</Filter>
     </ClCompile>
@@ -103,9 +100,6 @@
     </ClInclude>
     <ClInclude Include="src\pch.h">
       <Filter>Source Files</Filter>
-    </ClInclude>
-    <ClInclude Include="src\Misc\menu.h">
-      <Filter>Source Files\Menu</Filter>
     </ClInclude>
     <ClInclude Include="src\Misc\config.h">
       <Filter>Source Files\Config</Filter>

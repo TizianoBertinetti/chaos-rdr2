@@ -299,7 +299,7 @@ void EffectSetPlayerIntoRandomVeh::OnActivate()
 		return;
 	}
 
-	auto randomEngine = std::default_random_engine{};
+	static std::default_random_engine randomEngine{ GetTickCount() };
 	std::shuffle(std::begin(entities), std::end(entities), randomEngine);
 
 	for (auto entity : entities)
@@ -699,7 +699,8 @@ void EffectHorsesAreDonkeys::OnActivate()
 
 		/** IS_MODEL_A_HORSE */
 		bool bModelIsHorse = invoke<bool>(0x772A1969F649E902, model);
-		if (bModelIsHorse)
+		/** Mission horses can't be deleted: the donkey would appear inside them */
+		if (bModelIsHorse && !ENTITY::IS_ENTITY_A_MISSION_ENTITY(ped))
 		{
 			Vector3 vec = ENTITY::GET_ENTITY_COORDS(ped, true, 0);
 			Vector3 vel = ENTITY::GET_ENTITY_VELOCITY(ped, 1);
@@ -716,12 +717,8 @@ void EffectHorsesAreDonkeys::OnActivate()
 				invoke<Void>(0x5337B721C51883A9, rider, 0, 0);
 			}
 
-			if (!ENTITY::IS_ENTITY_A_MISSION_ENTITY(ped))
-			{
-				ENTITY::SET_ENTITY_AS_MISSION_ENTITY(ped, false, false);
-
-				PED::DELETE_PED(&ped);
-			}
+			ENTITY::SET_ENTITY_AS_MISSION_ENTITY(ped, false, false);
+			PED::DELETE_PED(&ped);
 
 			Ped donkey = SpawnPedAroundPlayer(donkeyModel, false, false);
 			ENTITY::SET_ENTITY_COORDS(donkey, vec.x, vec.y, vec.z, false, false, false, false);
@@ -783,13 +780,17 @@ void EffectOilWagonsRain::OnTick()
 		STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED(model);
 	}
 
-	for (auto veh : notExplodedVehs)
+	for (auto it = notExplodedVehs.begin(); it != notExplodedVehs.end();)
 	{
-		Vector3 vel = ENTITY::GET_ENTITY_VELOCITY(veh, 0);
+		Vector3 vel = ENTITY::GET_ENTITY_VELOCITY(*it, 0);
 		if (vel.z >= -0.5f)
 		{
-			VEHICLE::EXPLODE_VEHICLE(veh, 1, 0, 0);
-			notExplodedVehs.erase(veh);
+			VEHICLE::EXPLODE_VEHICLE(*it, 1, 0, 0);
+			it = notExplodedVehs.erase(it);
+		}
+		else
+		{
+			++it;
 		}
 	}
 }

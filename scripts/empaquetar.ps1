@@ -29,6 +29,13 @@ if ($origen -notmatch '(?m)^estado: limpio\r?$') {
     Write-Warning "$aviso Este paquete NO se puede publicar."
 }
 
+# Que el .asi sea el del código actual: un arreglo sin recompilar saldría publicado con el mod viejo.
+if ($Publicacion) {
+    if ($origen -notmatch '(?m)^commit: ([0-9a-f]{40})') { throw 'mod\ORIGEN.txt no dice de qué commit salió el mod.' }
+    git diff --quiet $Matches[1] HEAD -- mod/codigo/src mod/codigo/thirdparty mod/codigo/ChaosMod.vcxproj mod/codigo/dist
+    if ($LASTEXITCODE -ne 0) { throw 'El código del mod cambió después de compilar mod\ChaosMod.asi: corré scripts\actualizar-mod.ps1.' }
+}
+
 Correr { cargo test --workspace --locked }
 # Sin rutas de esta PC (usuario de Windows, carpeta del proyecto) adentro del .exe.
 # CARGO_ENCODED_RUSTFLAGS admite rutas con espacios y pisa a .cargo/config.toml: por eso repite crt-static.

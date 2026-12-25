@@ -57,7 +57,12 @@ void ChaosMod::UpdateAppConnection()
 		ShowNotification2("~COLOR_GOLD~Chaos Mod", "~q~Conectado: el chat elige los efectos", 3500,
 			"scoretimer_textures", "scoretimer_generic_tick", LinearColor(249, 200, 4, 255));
 	}
-	else if (bEnabled && bAppSession)
+	else
+	{
+		viewerRequests.clear();
+	}
+
+	if (!bConnected && bEnabled && bAppSession)
 	{
 		ShowNotification2("~COLOR_PLAYER_STATUS_NEGATIVE~Chaos Mod", "~q~Desconectado: esperando a la app", 4500,
 			"scoretimer_textures", "scoretimer_generic_cross", LinearColor(204, 0, 0, 255));
@@ -167,6 +172,12 @@ void ChaosMod::RemoveActiveEffect(int32_t index)
 	if (display != appDisplayEffects.end())
 	{
 		appDisplayEffects.erase(display);
+
+		if (prevActivatedEffect == effect)
+		{
+			prevActivatedEffect = nullptr;
+		}
+
 		delete static_cast<EffectAppDisplay*>(effect);
 	}
 }

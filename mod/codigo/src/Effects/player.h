@@ -423,7 +423,7 @@ public:
 	}
 };
 
-class EffectPlayerSleep : public IEffectSkinChange
+class EffectPlayerSleep : public Effect
 {
 public:
 	EffectPlayerSleep()
@@ -454,7 +454,7 @@ public:
 };
 
 
-class EffectTeleportToWaypoint : public IEffectSkinChange
+class EffectTeleportToWaypoint : public Effect
 {
 public:
 	EffectTeleportToWaypoint()

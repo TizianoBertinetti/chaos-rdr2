@@ -1106,6 +1106,8 @@ void EffectSpawnGrieferMicah::OnActivate()
 
 void EffectDutchStealsPlayersVeh::OnActivate()
 {
+	dutch = 0;
+
 	Ped playerPed = PLAYER::PLAYER_PED_ID();
 
 	bool bUsingVehicle = PED::IS_PED_IN_ANY_VEHICLE(playerPed, true);
@@ -1557,7 +1559,7 @@ void EffectPartyTime::OnTick()
 
 		char* animName = (char*)(animNames[rand() % animNames.size()]);
 
-		pedAnimNames.emplace(ped, animName);
+		pedAnimNames[ped] = animName;
 
 		AI::TASK_PLAY_ANIM(ped, animDict, animName, 3.0f, -3.0f, -1, 1, 0, false, false, false, (Any*)"", 0);
 		//PED::SET_PED_KEEP_TASK(ped, true);
@@ -1846,12 +1848,7 @@ void EffectSpawnTwitchViewer::OnActivate()
 {
 	Effect::OnActivate();
 
-	bool bRequestSent = ChaosMod::Singleton->RequestTwitchViewerNameToSpawn();
-
-	//if (!bRequestSent)
-	//{
-	//	Spawn("Viewer_Name");
-	//}
+	ChaosMod::Singleton->RequestTwitchViewerNameToSpawn(this);
 }
 
 void EffectSpawnTwitchViewer::Spawn(std::string name)
@@ -2051,7 +2048,7 @@ void EffectEveryoneIsLenny::OnActivate()
 		else
 		{
 			AI::TASK_WANDER_STANDARD(lenny, 10.0f, 10);
-			AI::TASK_LOOK_AT_ENTITY(ped, playerPed, -1, 2048, 3, 1);
+			AI::TASK_LOOK_AT_ENTITY(lenny, playerPed, -1, 2048, 3, 1);
 		}
 
 		if (relationships == 5)

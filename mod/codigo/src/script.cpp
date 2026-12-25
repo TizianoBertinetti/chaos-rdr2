@@ -31,15 +31,6 @@ ChaosMod::ChaosMod()
 
 ChaosMod::~ChaosMod()
 {
-	if (notificationData)
-	{
-		delete notificationData;
-	}
-
-	if (notificationDuration)
-	{
-		delete notificationDuration;
-	}
 }
 
 void ChaosMod::ScriptMain()
@@ -64,18 +55,6 @@ ChaosMod* ChaosMod::Get()
 bool ChaosMod::IsModEnabled()
 {
 	return bEnabled;
-}
-
-void ChaosMod::DrawText(char* text, Vector2 position, Vector2 scale, LinearColor color, bool bCenter, int shadowSize, LinearColor shadowColor)
-{
-	UI::SET_TEXT_SCALE(scale.X, scale.Y);
-	UI::SET_TEXT_COLOR_RGBA(color.R, color.G, color.B, color.A);
-	UI::SET_TEXT_CENTRE(bCenter);
-	UI::SET_TEXT_DROPSHADOW(shadowSize, shadowColor.R, shadowColor.G, shadowColor.B, shadowColor.A);;
-
-	char* varString = GAMEPLAY::CREATE_STRING(10, (char*)"LITERAL_STRING", text);
-
-	UI::DRAW_TEXT(varString, 0.5f, 0.5f);
 }
 
 void ChaosMod::OnKeyboardMessage(DWORD key, WORD repeats, BYTE scanCode, BOOL isExtended, BOOL isWithAlt, BOOL wasDownBefore, BOOL isUpNow)
@@ -103,7 +82,7 @@ void ChaosMod::ToggleModStatus()
 	{
 		config.Read();
 
-		SyncServer();
+		bool bServerReady = SyncServer();
 
 		ResetEffectsTimeout();
 
@@ -113,9 +92,13 @@ void ChaosMod::ToggleModStatus()
 
 		SendStatus();
 
-		std::string effectsNumStr = "~q~Loaded ~COLOR_GOLD~" + std::to_string(AllEffects.size()) + "~q~ effects";
+		/** The busy port warning stays on screen */
+		if (bServerReady)
+		{
+			std::string effectsNumStr = "~q~Loaded ~COLOR_GOLD~" + std::to_string(AllEffects.size()) + "~q~ effects";
 
-		ShowNotification2("~COLOR_GREEN~Chaos Mod Enabled", effectsNumStr.c_str(), 3500, "scoretimer_textures", "scoretimer_generic_tick", LinearColor(77, 170, 104, 255));
+			ShowNotification2("~COLOR_GREEN~Chaos Mod Enabled", effectsNumStr.c_str(), 3500, "scoretimer_textures", "scoretimer_generic_tick", LinearColor(77, 170, 104, 255));
+		}
 	}
 	else
 	{
@@ -125,6 +108,8 @@ void ChaosMod::ToggleModStatus()
 		}
 
 		activeEffects = {};
+		prevActivatedEffect = nullptr;
+		viewerRequests.clear();
 
 		for (auto* effect : appDisplayEffects)
 		{
@@ -136,6 +121,7 @@ void ChaosMod::ToggleModStatus()
 
 		ChaosMod::globalMutex.lock();
 		appEffectQueue.clear();
+		viewerNames.clear();
 		ChaosMod::globalMutex.unlock();
 
 		bAppSession = false;
@@ -180,8 +166,6 @@ void ChaosMod::ToggleModStatus()
 	ChaosMod::vehsSet.clear();
 	ChaosMod::propsSet.clear();
 
-	oldEffects.clear();
-
 	activeMeta = nullptr;
 }
 
@@ -199,6 +183,17 @@ void ChaosMod::ActivateEffect(Effect* effect)
 	}
 
 	prevActivatedEffect = effect;
+
+	if (std::find(activeEffects.begin(), activeEffects.end(), effect) != activeEffects.end())
+	{
+		/** Already in the list: a timed one only restarts its timer, set above */
+		if (!effect->bTimed)
+		{
+			effect->OnActivate();
+		}
+
+		return;
+	}
 
 	effect->OnActivate();
 
@@ -228,6 +223,7 @@ void ChaosMod::Main()
 	InitWeaponHashes();
 	InitWeatherHashes();
 	InitEffects();
+	ResetScriptCams();
 
 	ChaosMod::LastTick = GetTickCount();
 
@@ -397,28 +393,24 @@ void ChaosMod::Update()
 		}
 	}
 
-	std::string twitchViewerName = "";
+	std::deque<std::string> names;
 
 	ChaosMod::globalMutex.lock();
-
-	if (!twitchViewerNameToSpawn.empty())
-	{
-		twitchViewerName = twitchViewerNameToSpawn;
-		twitchViewerNameToSpawn = "";
-	}
-
+	names.swap(viewerNames);
 	ChaosMod::globalMutex.unlock();
 
-	if (!twitchViewerName.empty())
+	/** The app answers in order: each name belongs to the oldest effect waiting for one */
+	for (auto& name : names)
 	{
-		for (auto effect : activeEffects)
+		if (viewerRequests.empty())
 		{
-			if (effect->ID == "spawn_twitch_viewer" || effect->ID == "spawn_twitch_viewer_enemy")
-			{
-				((EffectSpawnTwitchViewer*)effect)->Spawn(twitchViewerName);
-				break;
-			}
+			break;
 		}
+
+		Effect* effect = viewerRequests.front();
+		viewerRequests.pop_front();
+
+		static_cast<EffectSpawnTwitchViewer*>(effect)->Spawn(name);
 	}
 
 	DrawUI();
@@ -446,53 +438,17 @@ void ChaosMod::InputTick()
 		if (isKeyPressed(VK_LEFT))
 		{
 			ChangeSelectedEffect(-1);
-
-			if (modMenu.IsVisible())
-			{
-				modMenu.OnKeyPressed(VK_LEFT);
-			}
 		}
 
 		if (isKeyPressed(VK_RIGHT))
 		{
 			ChangeSelectedEffect(1);
-
-			if (modMenu.IsVisible())
-			{
-				modMenu.OnKeyPressed(VK_RIGHT);
-			}
-		}
-
-		if (isKeyPressed(VK_DOWN))
-		{
-			if (modMenu.IsVisible())
-			{
-				modMenu.OnKeyPressed(VK_DOWN);
-			}
-		}
-
-		if (isKeyPressed(VK_UP))
-		{
-			if (modMenu.IsVisible())
-			{
-				modMenu.OnKeyPressed(VK_UP);
-			}
 		}
 
 		if (isKeyPressed(VK_RETURN))
 		{
 			ActivateSelectedEffect();
-			
-			if (modMenu.IsVisible())
-			{
-				modMenu.OnKeyPressed(VK_RETURN);
-			}
 		}
-
-		//if (isKeyPressed(VK_F12))
-		//{
-			//modMenu.ToggleVisibility();
-		//}
 
 		if (isKeyPressed(config.controls.instaKill))
 		{
@@ -597,11 +553,6 @@ void ChaosMod::DrawUI()
 
 		UI::DRAW_TEXT(varString, 0.5f, 0.5f);
 	}
-
-	if (modMenu.IsVisible())
-	{
-		modMenu.Draw();
-	}
 }
 
 bool ChaosMod::isKeyPressed(uint8_t key)
@@ -634,7 +585,8 @@ void ChaosMod::ResetEffectsTimeout()
 
 	timeoutEndTime = timeoutStartTime + (_effectsInterval * 1000);
 
-	int _effectsVoteTime = _effectsInterval / 2;
+	/** "votingDuration" in config.json, always shorter than the interval */
+	int _effectsVoteTime = effectsVoteTime < 1 ? 1 : (effectsVoteTime < _effectsInterval ? effectsVoteTime : _effectsInterval - 1);
 
 	if (bTotalChaos)
 	{
@@ -978,44 +930,6 @@ void ChaosMod::ActivateSelectedEffect()
 	}
 }
 
-void ChaosMod::ShowNotification(const char* title, const char* subtitle, const char* iconDict, const char* iconName, int32_t durationMs, const char* iconColor)
-{
-	if (!notificationDuration)
-	{
-		notificationDuration = new NotificationDuration();
-	}
-
-	if (!notificationData)
-	{
-		notificationData = new NotificationData();
-	}
-
-	notificationDuration->ms = durationMs;
-
-	if (strlen(iconColor) == 0)
-	{
-		iconColor = "COLOR_PURE_WHITE";
-	}
-
-	notificationData->title = GAMEPLAY::CREATE_STRING(10, (char*)"LITERAL_STRING", (char*)title);
-	notificationData->subtitle = GAMEPLAY::CREATE_STRING(10, (char*)"LITERAL_STRING", (char*)subtitle);
-
-	notificationData->iconDict = GAMEPLAY::GET_HASH_KEY((char*)iconDict);
-	notificationData->icon = GAMEPLAY::GET_HASH_KEY((char*)iconName);
-	notificationData->iconColor = GAMEPLAY::GET_HASH_KEY((char*)iconColor);
-
-	if (!TEXTURE::HAS_STREAMED_TEXTURE_DICT_LOADED((char*)iconDict))
-	{
-		TEXTURE::REQUEST_STREAMED_TEXTURE_DICT((char*)iconDict, 0);
-		WAIT(1000);
-	}
-
-	/** _UI_FEED_POST_SAMPLE_TOAST */
-	UIUNK::_0x26E87218390E6729((Any*)notificationDuration, (Any*)notificationData, 1, 1);
-
-	TEXTURE::SET_STREAMED_TEXTURE_DICT_AS_NO_LONGER_NEEDED((char*)iconDict);
-}
-
 void ChaosMod::ShowNotification2(const char* title, const char* subtitle, uint32_t durationMs, const char* iconDict, const char* iconName, LinearColor iconColor)
 {
 	notification2Data.bSubtitleExists = strlen(subtitle) != 0;
@@ -1179,7 +1093,7 @@ void ChaosMod::ResetPlayerSkin()
 	Singleton->RestorePlayerAttributes();
 }
 
-void ChaosMod::SyncServer()
+bool ChaosMod::SyncServer()
 {
 	if (wsServer && (!config.bServer || wsServer->GetPort() != config.port || !wsServer->IsListening()))
 	{
@@ -1188,7 +1102,7 @@ void ChaosMod::SyncServer()
 
 	if (wsServer || !config.bServer)
 	{
-		return;
+		return true;
 	}
 
 	wsServer = new WebSocketServer();
@@ -1198,19 +1112,19 @@ void ChaosMod::SyncServer()
 		std::string text = "~q~El puerto " + std::to_string(config.port) + " est\xC3\xA1 ocupado: cerr\xC3\xA1 lo que lo usa y apret\xC3\xA1 F7 dos veces";
 		ShowNotification2("~COLOR_PLAYER_STATUS_NEGATIVE~Chaos Mod", text.c_str(), 8000,
 			"scoretimer_textures", "scoretimer_generic_cross", LinearColor(204, 0, 0, 255));
+		return false;
 	}
+
+	return true;
 }
 
 std::vector<Effect*> ChaosMod::GenerateEffectsWithChances(uint32_t maxEffects)
 {
 	std::vector<Effect*> effects;
 	std::vector<uint16_t> effectsIndices = {};
-	std::set<std::string> oldEffectIDs;
 
-	for (auto oldEffect : oldEffects)
-	{
-		oldEffectIDs.insert(oldEffect->ID);
-	}
+	/** Without the app there is no chat to take the name from */
+	bool bViewers = IsAppConnected();
 
 	for (uint32_t i = 0; i < config.effects.size(); i++)
 	{
@@ -1219,7 +1133,7 @@ std::vector<Effect*> ChaosMod::GenerateEffectsWithChances(uint32_t maxEffects)
 		/**
 		 * Skip this effect if it was disabled by user or activated in the previous time 
 		 */
-		if (!configEffect.bEnabled || oldEffectIDs.contains(configEffect.id) || (prevActivatedEffect && prevActivatedEffect->ID == configEffect.id))
+		if (!configEffect.bEnabled || (!bViewers && configEffect.id.starts_with("spawn_twitch_viewer")) || (prevActivatedEffect && prevActivatedEffect->ID == configEffect.id))
 		{
 			continue;
 		}
@@ -1303,18 +1217,19 @@ void ChaosMod::ResetMetaTimer()
 	metaEffectColorSinX = 0.0f;
 }
 
-bool ChaosMod::RequestTwitchViewerNameToSpawn()
+void ChaosMod::RequestTwitchViewerNameToSpawn(Effect* effect)
 {
+	viewerRequests.push_back(effect);
+
 	if (!IsAppConnected())
 	{
-		this->twitchViewerNameToSpawn = "Viewer_Name";
-
-		return false;
+		/** Only reachable from the effect test keys */
+		std::lock_guard<std::mutex> lock(ChaosMod::globalMutex);
+		viewerNames.push_back("Viewer");
+		return;
 	}
 
 	wsServer->SendMessageToClient("{\"type\":\"request_viewer_name\"}");
-
-	return true;
 }
 
 void ChaosMod::SavePlayerAttributes()

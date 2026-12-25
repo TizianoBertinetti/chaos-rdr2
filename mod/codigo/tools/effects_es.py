@@ -250,7 +250,7 @@ def main(src_path: str, app_out: str, mod_out: str):
         "interval": 45,
         "votingDuration": 25,
         "metaInterval": 1800,
-        "controls": {"activate": 118, "toggleEffects": 119, "testEffect": 121, "disableTwitch": 122,
+        "controls": {"activate": 118, "toggleEffects": 119, "testEffect": 121,
                      "instakill": 123},
         "effects": [{"id": e["id"], "name": ES[e["id"]][0], "enabled": bool(e.get("enabled", True)),
                      "chance": int(e.get("chance", 5))} for e in effects],

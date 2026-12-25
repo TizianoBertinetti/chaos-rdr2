@@ -10,7 +10,6 @@
         "activate": 118,
         "toggleEffects": 119,
         "testEffect": 121,
-        "disableTwitch": 122,
         "instakill": 123
     },
     "effects": [
